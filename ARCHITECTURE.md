@@ -92,6 +92,7 @@ Implement a top-down tank battle game with pure HTML, CSS and vanilla JavaScript
 | `styles.css` | Design tokens, wartime command-console visuals, responsive breakpoints, key highlighting, damage vignette, toast, overlays and form controls | Game logic |
 | `game.js` | All runtime logic: config, state machine, input, physics, AI, rendering, sound, HUD sync, persistence, debug interface | Asset loading, network requests |
 | `favicon.ico` | ICO icon with embedded 16 / 32 / 48 px PNGs, matching the brand tank silhouette | — |
+| `deepseek.svg` | DeepSeek logo displayed in the README top notice | — |
 | `README.md` / `README.zh-CN.md` | Player-facing run, controls, architecture overview and feature guide (English / Chinese) | Internal architecture details |
 | `ARCHITECTURE.md` / `ARCHITECTURE.zh-CN.md` | This document: implementation principles, module boundaries and design decisions (English / Chinese) | — |
 

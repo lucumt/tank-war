@@ -1,5 +1,5 @@
 > [!IMPORTANT]
-> **本仓库的代码与文档均由 DeepSeek生成。**
+> <img src="./deepseek.svg" alt="DeepSeek logo" width="20" height="20" /> **本仓库的代码与文档均由 DeepSeek 生成。**
 
 # 坦克大战 · 装甲突击
 
@@ -110,6 +110,7 @@ tank-war/
 ├── styles.css              战时指挥台风格视觉样式与响应式布局
 ├── game.js                 游戏逻辑、Canvas 渲染、AI、音效合成
 ├── favicon.ico             站点图标（内嵌 16 / 32 / 48 像素 PNG）
+├── deepseek.svg            README 顶部声明中展示的 DeepSeek 图标
 ├── README.md               玩家指南（英文版，默认展示）
 ├── README.zh-CN.md         玩家指南（中文版）
 ├── ARCHITECTURE.md         架构设计与实现原理文档（英文版）
