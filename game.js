@@ -478,6 +478,13 @@
     let engineGain = null;
     let engineOsc = null;
     let engineReady = false;
+    let eng = null;            // 引擎与履带节点集合
+    let musicBus = null;       // 背景音乐子总线（独立增益，便于淡入淡出与暂停闪避）
+    let musicOn = false;
+    let musicTimer = null;
+    let musicNext = 0;
+    let musicStep = 0;
+    let musicDuck = 1;
     let muted = false;
     try {
       muted = localStorage.getItem('tk-muted') === '1';
@@ -485,7 +492,8 @@
 
     const stats = {
       fire: 0, enemyFire: 0, hit: 0, steel: 0, brick: 0, brickBreak: 0, explosion: 0,
-      reload: 0, empty: 0, spawn: 0, clear: 0, victory: 0, defeat: 0, engineUpdates: 0
+      reload: 0, empty: 0, spawn: 0, clear: 0, victory: 0, defeat: 0, engineUpdates: 0,
+      musicStarts: 0, musicStops: 0, musicSteps: 0
     };
     const api = { stats };
 
@@ -521,43 +529,129 @@
         const data = noiseBuf.getChannelData(0);
         for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
 
-        // 引擎低鸣：两个低频振荡器 + 低通噪声
+        // —— 引擎与履带：柴油机多谐波轰鸣 + 燃烧噪声 → 软削波 → 低通 → 脉动调制 ——
         engineGain = actx.createGain();
         engineGain.gain.value = 0;
-        const ef = actx.createBiquadFilter();
-        ef.type = 'lowpass';
-        ef.frequency.value = 180;
-        ef.Q.value = 1.1;
+
+        const engineMix = actx.createGain();
+        engineMix.gain.value = 0.5;
+
         engineOsc = actx.createOscillator();
         engineOsc.type = 'sawtooth';
-        engineOsc.frequency.value = 44;
-        const osc2 = actx.createOscillator();
-        osc2.type = 'triangle';
-        osc2.frequency.value = 67;
-        const g2 = actx.createGain();
-        g2.gain.value = 0.3;
-        engineOsc.connect(ef);
-        osc2.connect(g2);
-        g2.connect(ef);
-        ef.connect(engineGain);
+        engineOsc.frequency.value = 34;
+        engineOsc.connect(engineMix);
+
+        const engSub = actx.createOscillator();
+        engSub.type = 'triangle';
+        engSub.frequency.value = 17;
+        const engSubG = actx.createGain();
+        engSubG.gain.value = 0.75;
+        engSub.connect(engSubG);
+        engSubG.connect(engineMix);
+
+        const engHarm = actx.createOscillator();
+        engHarm.type = 'square';
+        engHarm.frequency.value = 51;
+        const engHarmG = actx.createGain();
+        engHarmG.gain.value = 0.22;
+        engHarm.connect(engHarmG);
+        engHarmG.connect(engineMix);
+
+        // 排气噪声：给柴油机增加粗糙的燃烧噪声质感
+        const exSrc = actx.createBufferSource();
+        exSrc.buffer = noiseBuf;
+        exSrc.loop = true;
+        const exFilter = actx.createBiquadFilter();
+        exFilter.type = 'bandpass';
+        exFilter.frequency.value = 140;
+        exFilter.Q.value = 0.8;
+        const exGain = actx.createGain();
+        exGain.gain.value = 0.9;
+        exSrc.connect(exFilter);
+        exFilter.connect(exGain);
+        exGain.connect(engineMix);
+
+        const engShaper = actx.createWaveShaper();
+        engShaper.curve = shaperCurve(0.7);
+        engShaper.oversample = '2x';
+        const engFilter = actx.createBiquadFilter();
+        engFilter.type = 'lowpass';
+        engFilter.frequency.value = 240;
+        engFilter.Q.value = 1.2;
+        engineMix.connect(engShaper);
+        engShaper.connect(engFilter);
+
+        // 柴油机“突突”脉动：锯齿波 LFO 调制输出增益
+        const engTrem = actx.createGain();
+        engTrem.gain.value = 0.72;
+        const engLfo = actx.createOscillator();
+        engLfo.type = 'sawtooth';
+        engLfo.frequency.value = 17;
+        const engLfoG = actx.createGain();
+        engLfoG.gain.value = 0.28;
+        engLfo.connect(engLfoG);
+        engLfoG.connect(engTrem.gain);
+        engFilter.connect(engTrem);
+        engTrem.connect(engineGain);
         engineGain.connect(master);
 
-        const ns = actx.createBufferSource();
-        ns.buffer = noiseBuf;
-        ns.loop = true;
-        const nf = actx.createBiquadFilter();
-        nf.type = 'lowpass';
-        nf.frequency.value = 240;
-        const ng = actx.createGain();
-        ng.gain.value = 0.5;
-        ns.connect(nf);
-        nf.connect(ng);
-        ng.connect(engineGain);
+        // 履带与负重轮：高通 / 带通噪声 + 随履带节距的节律颤音，仅行驶时出声
+        const trSrc = actx.createBufferSource();
+        trSrc.buffer = noiseBuf;
+        trSrc.loop = true;
+        const trHp = actx.createBiquadFilter();
+        trHp.type = 'highpass';
+        trHp.frequency.value = 320;
+        const trBp = actx.createBiquadFilter();
+        trBp.type = 'bandpass';
+        trBp.frequency.value = 1150;
+        trBp.Q.value = 1.1;
+        const trTrem = actx.createGain();
+        trTrem.gain.value = 0.5;
+        const trLfo = actx.createOscillator();
+        trLfo.type = 'sawtooth';
+        trLfo.frequency.value = 14;
+        const trLfoG = actx.createGain();
+        trLfoG.gain.value = 0.45;
+        trLfo.connect(trLfoG);
+        trLfoG.connect(trTrem.gain);
+        const trGain = actx.createGain();
+        trGain.gain.value = 0;
+        trSrc.connect(trHp);
+        trHp.connect(trBp);
+        trBp.connect(trTrem);
+        trTrem.connect(trGain);
+        trGain.connect(master);
+
+        eng = {
+          sub: engSub, harm: engHarm, filter: engFilter, lfo: engLfo,
+          trackBp: trBp, trackLfo: trLfo, trackGain: trGain
+        };
 
         engineOsc.start();
-        osc2.start();
-        ns.start();
+        engSub.start();
+        engHarm.start();
+        exSrc.start();
+        engLfo.start();
+        trSrc.start();
+        trLfo.start();
         engineReady = true;
+
+        // 背景音乐子总线：所有音乐音符先汇入这里，再经专用压缩器送入 master
+        musicBus = actx.createGain();
+        musicBus.gain.value = 0;
+        if (actx.createDynamicsCompressor) {
+          const mcomp = actx.createDynamicsCompressor();
+          mcomp.threshold.value = -18;
+          mcomp.knee.value = 10;
+          mcomp.ratio.value = 4;
+          mcomp.attack.value = 0.004;
+          mcomp.release.value = 0.2;
+          musicBus.connect(mcomp);
+          mcomp.connect(master);
+        } else {
+          musicBus.connect(master);
+        }
 
         if (actx.state === 'suspended') {
           const p = actx.resume();
@@ -591,6 +685,7 @@
       f.frequency.setValueAtTime(Math.max(30, o.freq || 1000), t);
       if (o.freqEnd) f.frequency.exponentialRampToValueAtTime(Math.max(20, o.freqEnd), t + dur);
       const g = actx.createGain();
+      g.gain.value = 0;
       env(g, t, o.gain === undefined ? 0.3 : o.gain, o.attack || 0.003, dur);
       src.connect(f);
       f.connect(g);
@@ -608,11 +703,92 @@
       osc.frequency.setValueAtTime(o.freq, t);
       if (o.freqEnd) osc.frequency.exponentialRampToValueAtTime(Math.max(20, o.freqEnd), t + dur);
       const g = actx.createGain();
+      g.gain.value = 0;
       env(g, t, o.gain === undefined ? 0.2 : o.gain, o.attack || 0.003, dur);
       osc.connect(g);
       g.connect(master);
       osc.start(t);
       osc.stop(t + dur + 0.08);
+    }
+
+    // —— 炮击 / 命中音效专用合成工具 ——
+    // 非线性软削波曲线：模拟炮口冲击波的空气过载与装甲受击的瞬态失真
+    const shaperCurves = Object.create(null);
+    function shaperCurve(drive) {
+      const key = drive.toFixed(2);
+      if (shaperCurves[key]) return shaperCurves[key];
+      const n = 2048;
+      const curve = new Float32Array(n);
+      const k = 1 + drive * 2.5;
+      const norm = Math.tanh(k);
+      for (let i = 0; i < n; i++) {
+        const x = (i / (n - 1)) * 2 - 1;
+        curve[i] = Math.tanh(x * k) / norm;
+      }
+      shaperCurves[key] = curve;
+      return curve;
+    }
+
+    // 自由包络噪声层：支持亚毫秒起音、短暂保持、扫频与可选的软削波失真
+    function burst(o) {
+      if (!actx || !noiseBuf) return;
+      const dur = o.dur || 0.2;
+      const t = actx.currentTime + (o.delay || 0);
+      const src = actx.createBufferSource();
+      src.buffer = noiseBuf;
+      src.loop = true;
+      const f = actx.createBiquadFilter();
+      f.type = o.type || 'lowpass';
+      f.Q.value = o.q === undefined ? 0.8 : o.q;
+      f.frequency.setValueAtTime(Math.max(30, o.freq || 1000), t);
+      if (o.freqEnd) f.frequency.exponentialRampToValueAtTime(Math.max(20, o.freqEnd), t + dur);
+      const g = actx.createGain();
+      g.gain.value = 0;
+      const peak = o.gain === undefined ? 0.3 : o.gain;
+      const attack = Math.max(0.0005, Math.min(o.attack === undefined ? 0.002 : o.attack, dur * 0.45));
+      const hold = Math.min(Math.max(o.hold || 0, 0), dur * 0.5);
+      const total = Math.max(dur, attack + hold + 0.02);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak), t + attack);
+      if (hold > 0) {
+        g.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak * (o.holdLevel === undefined ? 0.6 : o.holdLevel)), t + attack + hold);
+      }
+      g.gain.exponentialRampToValueAtTime(0.0001, t + total);
+      src.connect(f);
+      let tail = f;
+      if (o.drive) {
+        const ws = actx.createWaveShaper();
+        ws.curve = shaperCurve(o.drive);
+        ws.oversample = '2x';
+        f.connect(ws);
+        tail = ws;
+      }
+      tail.connect(g);
+      g.connect(master);
+      src.start(t, Math.random() * 0.7);
+      src.stop(t + total + 0.1);
+    }
+
+    // 自由包络振荡器层：亚毫秒起音，用于金属模态共振与低频炮声
+    function ring(o) {
+      if (!actx) return;
+      const dur = o.dur || 0.2;
+      const t = actx.currentTime + (o.delay || 0);
+      const osc = actx.createOscillator();
+      osc.type = o.type || 'sine';
+      osc.frequency.setValueAtTime(Math.max(20, o.freq), t);
+      if (o.freqEnd) osc.frequency.exponentialRampToValueAtTime(Math.max(15, o.freqEnd), t + dur);
+      const g = actx.createGain();
+      g.gain.value = 0;
+      const peak = o.gain === undefined ? 0.2 : o.gain;
+      const attack = Math.max(0.0005, Math.min(o.attack === undefined ? 0.001 : o.attack, dur * 0.45));
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak), t + attack);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + Math.max(dur, attack + 0.02));
+      osc.connect(g);
+      g.connect(master);
+      osc.start(t);
+      osc.stop(t + dur + 0.1);
     }
 
     function jingle(notes, type, gain) {
@@ -647,42 +823,117 @@
       return muted;
     };
 
-    // 主炮 / 敌方火炮
+    // 主炮 / 敌方火炮：炮口爆裂瞬态 + 过载失真的爆轰主体 + 低频冲击波 + 远场回响 + 炮闩机械声
     api.fire = (isPlayer = true, kind = 'player') => {
       if (!actx) return;
       stats[isPlayer ? 'fire' : 'enemyFire']++;
       const heavy = kind === 'heavy';
       const light = kind === 'scout';
-      const g = isPlayer ? 1 : heavy ? 0.82 : light ? 0.55 : 0.68;
-      const p = light ? 1.18 : heavy ? 0.85 : 1;
-      noise({ dur: isPlayer ? 0.42 : 0.3, gain: 0.55 * g, type: 'lowpass', freq: 2400 * p, freqEnd: 150, q: 0.7, attack: 0.002 });
-      noise({ dur: 0.06, gain: 0.32 * g, type: 'highpass', freq: 1800, attack: 0.001 });
-      tone({ freq: 155 * p, freqEnd: 40, dur: isPlayer ? 0.4 : 0.28, type: 'sine', gain: 0.8 * g, attack: 0.004 });
-      tone({ freq: 92 * p, freqEnd: 32, dur: 0.26, type: 'triangle', gain: 0.42 * g, attack: 0.004 });
+      const g = isPlayer ? 0.92 : heavy ? 0.42 : light ? 0.36 : 0.48;
+      const p = light ? 1.26 : heavy ? 0.8 : 1;        // 口径音高系数：轻坦更高更脆，重坦更低沉
+      const len = light ? 0.78 : heavy ? 1.28 : 1;      // 低鸣与回响长度系数
+
+      // 1) 炮口爆裂瞬态：极短的高频“咔”声（弹丸出膛瞬间的激波）
+      burst({ dur: 0.035, gain: 0.5 * g, type: 'highpass', freq: 2600 * p, q: 0.5, attack: 0.0005 });
+      burst({ dur: 0.075, gain: 0.42 * g, type: 'bandpass', freq: 1500 * p, freqEnd: 520 * p, q: 0.8, attack: 0.0007, delay: 0.002 });
+
+      // 2) 爆轰主体：宽带噪声快速衰减并叠加软削波过载，形成粗糙的“轰”声
+      burst({ dur: 0.5 * len, gain: 0.62 * g, type: 'lowpass', freq: 3400 * p, freqEnd: 170 * p, q: 0.9, attack: 0.0012, hold: 0.018, holdLevel: 0.72, drive: 0.55 });
+      burst({ dur: 0.22 * len, gain: 0.34 * g, type: 'bandpass', freq: 560 * p, freqEnd: 210 * p, q: 0.9, attack: 0.0018, drive: 0.35 });
+
+      // 3) 低频冲击波：下滑音高的次低频，负责胸腔般的“沉”感
+      ring({ freq: 148 * p, freqEnd: 38 * p, dur: 0.58 * len, type: 'sine', gain: 0.72 * g, attack: 0.002 });
+      ring({ freq: 82 * p, freqEnd: 28 * p, dur: 0.46 * len, type: 'triangle', gain: 0.42 * g, attack: 0.004 });
+      ring({ freq: 46, freqEnd: 21, dur: 0.72 * len, type: 'sine', gain: 0.38 * g, attack: 0.006, delay: 0.012 });
+
+      // 4) 远场回响：延迟到达的低通噪声，模拟山谷 / 建筑群之间的余响
+      burst({ dur: 0.85 * len, gain: 0.16 * g, type: 'lowpass', freq: 680, freqEnd: 120, q: 0.6, delay: 0.15, attack: 0.028 });
+      burst({ dur: 1.15 * len, gain: 0.1 * g, type: 'lowpass', freq: 430, freqEnd: 85, q: 0.5, delay: 0.38, attack: 0.06 });
+      burst({ dur: 0.07, gain: 0.14 * g, type: 'bandpass', freq: 900 * p, freqEnd: 320 * p, q: 0.7, delay: 0.27, attack: 0.003 });
+
+      // 5) 炮闩与复进机机械声：开火后短暂延迟的金属撞击
+      burst({ dur: 0.032, gain: 0.12 * g, type: 'bandpass', freq: 2400 * p, freqEnd: 1150 * p, q: 1.7, delay: 0.065, attack: 0.0008 });
+      ring({ freq: 1720 * p, freqEnd: 1240 * p, dur: 0.065, type: 'triangle', gain: 0.05 * g, delay: 0.07, attack: 0.001 });
     };
 
-    // 命中装甲：清脆的金属撞击 + 低频震击
+    // 命中装甲：撞击瞬态爆裂 + 不和谐模态的金属铿锵 + 车体低频闷响 + 碎屑颤动
     api.hit = (isPlayerHit = false) => {
       if (!actx) return;
       stats.hit++;
-      noise({ dur: 0.14, gain: 0.55, type: 'bandpass', freq: 2400, freqEnd: 900, q: 0.9, attack: 0.001 });
-      noise({ dur: 0.32, gain: 0.34, type: 'lowpass', freq: 620, freqEnd: 150, attack: 0.003 });
-      tone({ freq: 430, freqEnd: 230, dur: 0.2, type: 'square', gain: 0.2, attack: 0.001 });
-      tone({ freq: 930, freqEnd: 850, dur: 0.36, type: 'triangle', gain: 0.26, attack: 0.001 });
-      tone({ freq: 1490, freqEnd: 1300, dur: 0.3, type: 'sine', gain: 0.15, attack: 0.001, delay: 0.004 });
-      tone({ freq: 122, freqEnd: 42, dur: 0.28, type: 'sine', gain: 0.72, attack: 0.002 });
+      const p = (isPlayerHit ? 0.9 : 1.05) * (0.96 + Math.random() * 0.08);
+      const g = isPlayerHit ? 1.05 : 0.85;
+      const ringScale = isPlayerHit ? 1.4 : 1;
+
+      // 1) 撞击瞬态：极短的宽带“铛”爆裂声
+      burst({ dur: 0.022, gain: 0.46 * g, type: 'highpass', freq: 2800 * p, q: 0.6, attack: 0.0005 });
+      burst({ dur: 0.06, gain: 0.42 * g, type: 'bandpass', freq: 1650 * p, freqEnd: 680 * p, q: 0.85, attack: 0.0007, delay: 0.002 });
+
+      // 2) 金属模态共振：一组非整数倍的衰减正弦，高次模态衰减更快
+      const base = 352 * p;
+      const modes = [
+        [1.00, 0.4, 0.3, 'triangle'],
+        [1.58, 0.34, 0.26, 'sine'],
+        [2.31, 0.27, 0.22, 'sine'],
+        [3.17, 0.22, 0.17, 'triangle'],
+        [4.05, 0.17, 0.13, 'sine'],
+        [5.42, 0.14, 0.1, 'sine'],
+        [6.75, 0.11, 0.08, 'sine'],
+        [9.10, 0.085, 0.06, 'sine'],
+        [11.3, 0.06, 0.05, 'sine']
+      ];
+      for (let i = 0; i < modes.length; i++) {
+        const m = modes[i];
+        ring({
+          freq: base * m[0],
+          freqEnd: base * m[0] * (0.97 + Math.random() * 0.02 - i * 0.002),
+          dur: m[1] * ringScale,
+          type: m[3],
+          gain: m[2] * g,
+          delay: i * 0.0007,
+          attack: 0.0007
+        });
+      }
+
+      // 3) 车体闷响：冲击能量传入车体的低频“咚”与失真噪声
+      ring({ freq: 124 * p, freqEnd: 42, dur: 0.26 * ringScale, type: 'sine', gain: 0.62 * g, attack: 0.0015 });
+      ring({ freq: 66 * p, freqEnd: 29, dur: 0.34, type: 'triangle', gain: 0.34 * g, attack: 0.003 });
+      burst({ dur: 0.2, gain: 0.32 * g, type: 'lowpass', freq: 820, freqEnd: 150, q: 0.7, attack: 0.0015, drive: 0.45 });
+
+      // 4) 装甲碎屑与零件颤动：延迟到达的细碎高频金属噪声
+      burst({ dur: 0.065, gain: 0.12 * g, type: 'bandpass', freq: 3200 * p, freqEnd: 1500 * p, q: 1.4, delay: 0.028 + Math.random() * 0.02, attack: 0.001 });
+      burst({ dur: 0.055, gain: 0.07 * g, type: 'highpass', freq: 2200, delay: 0.085 + Math.random() * 0.035, attack: 0.002 });
+      ring({ freq: 2380 * p, freqEnd: 1850 * p, dur: 0.12, type: 'triangle', gain: 0.055 * g, delay: 0.042, attack: 0.001 });
+
       if (isPlayerHit) {
-        tone({ freq: 1850, freqEnd: 1100, dur: 0.14, type: 'sawtooth', gain: 0.07, attack: 0.001, delay: 0.015 });
+        // 玩家中弹：车体钢板更厚，低频更重，叠加一层刮擦感失真
+        burst({ dur: 0.16, gain: 0.24, type: 'bandpass', freq: 1150, freqEnd: 380, q: 0.7, delay: 0.012, attack: 0.001, drive: 0.5 });
+        ring({ freq: 1980 * p, freqEnd: 1080 * p, dur: 0.24, type: 'sawtooth', gain: 0.05, delay: 0.016, attack: 0.001 });
       }
     };
 
-    // 命中钢板：高音金属回响
+    // 命中钢板 / 跳弹：撞击瞬态 + 钢板非谐波模态 + 向下滑音的跳弹尖啸 + 轻微闷响
     api.steel = () => {
       if (!actx) return;
       stats.steel++;
-      noise({ dur: 0.06, gain: 0.26, type: 'highpass', freq: 2600, attack: 0.001 });
-      tone({ freq: 1650, freqEnd: 1420, dur: 0.26, type: 'triangle', gain: 0.2, attack: 0.001 });
-      tone({ freq: 2470, freqEnd: 2350, dur: 0.32, type: 'sine', gain: 0.12, attack: 0.001 });
+      const p = 0.95 + Math.random() * 0.1;
+      burst({ dur: 0.02, gain: 0.3, type: 'highpass', freq: 3600, q: 0.6, attack: 0.0005 });
+      burst({ dur: 0.05, gain: 0.16, type: 'bandpass', freq: 2600, freqEnd: 1300, q: 1.2, attack: 0.001, delay: 0.02 });
+      const base = 1180 * p;
+      const modes = [
+        [1.00, 0.32, 0.2, 'triangle'],
+        [1.47, 0.26, 0.16, 'sine'],
+        [2.09, 0.22, 0.12, 'sine'],
+        [2.93, 0.18, 0.09, 'sine'],
+        [3.88, 0.14, 0.065, 'sine'],
+        [5.13, 0.1, 0.045, 'sine']
+      ];
+      for (let i = 0; i < modes.length; i++) {
+        const m = modes[i];
+        ring({ freq: base * m[0], freqEnd: base * m[0] * (0.985 - i * 0.004), dur: m[1], type: m[3], gain: m[2], delay: i * 0.0006, attack: 0.0006 });
+      }
+      ring({ freq: 3100 * p, freqEnd: 1250 * p, dur: 0.3, type: 'sine', gain: 0.085, attack: 0.002, delay: 0.012 });
+      ring({ freq: 4650 * p, freqEnd: 2400 * p, dur: 0.2, type: 'triangle', gain: 0.04, attack: 0.002, delay: 0.012 });
+      ring({ freq: 150, freqEnd: 62, dur: 0.15, type: 'sine', gain: 0.2, attack: 0.002 });
     };
 
     // 命中砖墙 / 砖墙崩塌
@@ -759,13 +1010,257 @@
       jingle([[123.47, 0.5, 0], [103.83, 0.5, 0.24], [82.41, 0.8, 0.48]], 'sine', 0.12);
     };
 
+    // 引擎与履带：level 1 = 行驶，0.42 = 怠速，0 = 熄火/暂停
     api.setEngine = (level, moving) => {
-      if (!actx || !engineReady) return;
+      if (!actx || !engineReady || !eng) return;
       stats.engineUpdates++;
       const t = actx.currentTime;
-      const target = level > 0.01 ? level * 0.06 : 0;
-      engineGain.gain.setTargetAtTime(muted ? 0 : target, t, 0.1);
-      engineOsc.frequency.setTargetAtTime(40 + level * 17 + (moving ? 4 : 0), t, 0.14);
+      const active = level > 0.05;
+      const drive = active && !!moving;
+      const gainTarget = !active ? 0 : drive ? 0.072 : 0.033;
+      const freqTarget = !active ? 24 : drive ? 52 : 35;
+      const filterTarget = !active ? 180 : drive ? 520 : 300;
+      engineGain.gain.setTargetAtTime(gainTarget, t, 0.12);
+      engineOsc.frequency.setTargetAtTime(freqTarget, t, 0.16);
+      eng.sub.frequency.setTargetAtTime(freqTarget * 0.5, t, 0.16);
+      eng.harm.frequency.setTargetAtTime(freqTarget * 1.5, t, 0.16);
+      eng.lfo.frequency.setTargetAtTime(freqTarget * 0.5, t, 0.16);
+      eng.filter.frequency.setTargetAtTime(filterTarget, t, 0.16);
+      eng.trackGain.gain.setTargetAtTime(drive ? 0.054 : 0, t, 0.09);
+      eng.trackLfo.frequency.setTargetAtTime(drive ? 15 : 10, t, 0.12);
+    };
+
+    /* ========================================================================
+       背景音乐：d 小调军乐律动（104 BPM，16 小节无缝循环，全部 Web Audio 实时合成）
+       ======================================================================== */
+    const MUSIC_BPM = 104;
+    const MUSIC_STEP_DUR = 60 / MUSIC_BPM / 4;
+    const MUSIC_BARS = 16;
+    const MUSIC_TOTAL_STEPS = MUSIC_BARS * 16;
+    const MUSIC_BAR_DUR = MUSIC_STEP_DUR * 16;
+    const MUSIC_BASE_GAIN = 0.34;
+    // 两段各 8 小节的和声进行：A 段与 B 段均以属和弦 A 收束，循环衔接自然
+    const MUSIC_BAR_ROOTS = [38, 38, 34, 36, 38, 41, 43, 45, 38, 34, 41, 36, 38, 34, 43, 45];
+    const MUSIC_BAR_MINOR = [true, true, false, false, true, false, true, false, true, false, false, false, true, false, true, false];
+    // 每小节主旋律：[16 分音符步进, MIDI 音高, 时值（秒）]
+    const MUSIC_LEAD = [
+      [[0, 62, 0.32], [6, 65, 0.24], [8, 69, 0.42], [14, 67, 0.2]],
+      [[0, 65, 0.26], [4, 64, 0.22], [8, 62, 0.5]],
+      [[0, 65, 0.3], [6, 70, 0.24], [8, 69, 0.35], [12, 65, 0.22]],
+      [[0, 64, 0.3], [6, 67, 0.24], [8, 72, 0.45], [14, 67, 0.2]],
+      [[0, 69, 0.3], [6, 74, 0.26], [8, 72, 0.32], [12, 69, 0.26]],
+      [[0, 65, 0.3], [4, 69, 0.24], [8, 72, 0.42], [14, 69, 0.2]],
+      [[0, 67, 0.3], [6, 70, 0.24], [8, 74, 0.36], [12, 70, 0.22]],
+      [[0, 69, 0.34], [4, 73, 0.3], [8, 76, 0.5]],
+      [[0, 74, 0.28], [4, 72, 0.2], [6, 69, 0.2], [8, 65, 0.24], [12, 69, 0.3]],
+      [[0, 70, 0.3], [4, 74, 0.22], [6, 72, 0.2], [8, 70, 0.26], [12, 65, 0.24]],
+      [[0, 69, 0.28], [4, 72, 0.2], [6, 77, 0.24], [8, 76, 0.22], [12, 72, 0.28]],
+      [[0, 67, 0.28], [4, 72, 0.22], [6, 76, 0.24], [8, 74, 0.22], [12, 67, 0.28]],
+      [[0, 74, 0.3], [4, 77, 0.22], [8, 76, 0.26], [10, 74, 0.22], [12, 69, 0.3]],
+      [[0, 70, 0.3], [4, 74, 0.22], [8, 72, 0.24], [10, 70, 0.22], [12, 65, 0.3]],
+      [[0, 67, 0.28], [4, 70, 0.22], [8, 74, 0.26], [10, 72, 0.22], [12, 70, 0.26]],
+      [[0, 69, 0.3], [4, 73, 0.24], [8, 76, 0.32], [12, 73, 0.24]]
+    ];
+    const midiToFreq = (m) => 440 * Math.pow(2, (m - 69) / 12);
+
+    // 音乐专用振荡器：绝对时间调度，输出到音乐子总线
+    function mTone(o) {
+      if (!actx || !musicBus) return;
+      const dur = o.dur || 0.2;
+      const t = o.time;
+      const osc = actx.createOscillator();
+      osc.type = o.type || 'triangle';
+      osc.frequency.setValueAtTime(o.freq, t);
+      if (o.freqEnd) osc.frequency.exponentialRampToValueAtTime(Math.max(20, o.freqEnd), t + dur);
+      if (o.detune) osc.detune.value = o.detune;
+      const g = actx.createGain();
+      g.gain.value = 0;
+      const peak = o.gain === undefined ? 0.1 : o.gain;
+      const attack = Math.max(0.001, Math.min(o.attack === undefined ? 0.006 : o.attack, dur * 0.5));
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak), t + attack);
+      if (o.sustain) {
+        // 持续音：保持到 dur × sustain 再释放，用于和声铺底
+        const relAt = Math.max(t + attack + 0.02, t + dur * o.sustain);
+        g.gain.setValueAtTime(Math.max(0.0002, peak), relAt);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + Math.max(dur, attack + 0.03));
+      } else {
+        g.gain.exponentialRampToValueAtTime(0.0001, t + Math.max(dur, attack + 0.02));
+      }
+      let tail = osc;
+      if (o.filter) {
+        const f = actx.createBiquadFilter();
+        f.type = o.filter;
+        f.Q.value = o.q === undefined ? 0.8 : o.q;
+        f.frequency.setValueAtTime(Math.max(30, o.cutoff || 1200), t);
+        if (o.cutoffEnd) f.frequency.exponentialRampToValueAtTime(Math.max(30, o.cutoffEnd), t + dur);
+        osc.connect(f);
+        tail = f;
+      }
+      tail.connect(g);
+      g.connect(musicBus);
+      osc.start(t);
+      osc.stop(t + dur + 0.06);
+    }
+
+    // 音乐专用噪声：绝对时间调度，输出到音乐子总线
+    function mNoise(o) {
+      if (!actx || !noiseBuf || !musicBus) return;
+      const dur = o.dur || 0.1;
+      const t = o.time;
+      const src = actx.createBufferSource();
+      src.buffer = noiseBuf;
+      src.loop = true;
+      const f = actx.createBiquadFilter();
+      f.type = o.type || 'highpass';
+      f.Q.value = o.q === undefined ? 0.8 : o.q;
+      f.frequency.setValueAtTime(Math.max(30, o.freq || 2000), t);
+      if (o.freqEnd) f.frequency.exponentialRampToValueAtTime(Math.max(20, o.freqEnd), t + dur);
+      const g = actx.createGain();
+      g.gain.value = 0;
+      const peak = o.gain === undefined ? 0.1 : o.gain;
+      const attack = Math.max(0.001, Math.min(o.attack === undefined ? 0.003 : o.attack, dur * 0.5));
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak), t + attack);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + Math.max(dur, attack + 0.02));
+      src.connect(f);
+      f.connect(g);
+      g.connect(musicBus);
+      src.start(t, Math.random() * 0.7);
+      src.stop(t + dur + 0.06);
+    }
+
+    // 乐器层
+    function musicKick(t, accent) {
+      mTone({ time: t, freq: 122, freqEnd: 42, dur: 0.2, type: 'sine', gain: 0.15 * accent, attack: 0.003 });
+      mNoise({ time: t, dur: 0.05, type: 'lowpass', freq: 720, freqEnd: 160, gain: 0.055 * accent, attack: 0.002 });
+    }
+    function musicSnare(t, level) {
+      mNoise({ time: t, dur: 0.115, type: 'bandpass', freq: 1850, freqEnd: 1250, q: 0.7, gain: 0.075 * level, attack: 0.002 });
+      mNoise({ time: t, dur: 0.045, type: 'highpass', freq: 4200, gain: 0.03 * level, attack: 0.002 });
+      mTone({ time: t, freq: 205, freqEnd: 150, dur: 0.07, type: 'triangle', gain: 0.04 * level, attack: 0.002 });
+    }
+    function musicHat(t, level) {
+      mNoise({ time: t, dur: 0.028, type: 'highpass', freq: 6200, gain: 0.032 * level, attack: 0.002 });
+    }
+    function musicTom(t, freq, level) {
+      mTone({ time: t, freq: freq, freqEnd: freq * 0.62, dur: 0.18, type: 'sine', gain: 0.11 * level, attack: 0.003 });
+      mNoise({ time: t, dur: 0.04, type: 'lowpass', freq: 500, freqEnd: 140, gain: 0.035 * level, attack: 0.002 });
+    }
+    function musicBass(t, midi, accent) {
+      mTone({ time: t, freq: midiToFreq(midi), dur: 0.19, type: 'sawtooth', gain: 0.15 * accent, attack: 0.005, filter: 'lowpass', cutoff: 460, cutoffEnd: 260, q: 1.2 });
+    }
+    function musicPad(t, midi, dur, gain) {
+      mTone({ time: t, freq: midiToFreq(midi), dur: dur, type: 'triangle', gain: gain, attack: 0.16, sustain: 0.8, filter: 'lowpass', cutoff: 760, q: 0.6 });
+      mTone({ time: t, freq: midiToFreq(midi), dur: dur, type: 'sawtooth', gain: gain * 0.3, attack: 0.2, sustain: 0.8, filter: 'lowpass', cutoff: 520, q: 0.5, detune: 6 });
+    }
+    function musicLead(t, midi, dur) {
+      mTone({ time: t, freq: midiToFreq(midi), dur: dur, type: 'sawtooth', gain: 0.07, attack: 0.014, filter: 'lowpass', cutoff: 1650, cutoffEnd: 850, q: 1.1 });
+      mTone({ time: t, freq: midiToFreq(midi - 12), dur: dur, type: 'triangle', gain: 0.035, attack: 0.014 });
+    }
+
+    // 单个 16 分音符步进的编曲
+    function scheduleMusicStep(step, t) {
+      const bar = Math.floor(step / 16) % MUSIC_BARS;
+      const s = step % 16;
+      const root = MUSIC_BAR_ROOTS[bar];
+      const minor = MUSIC_BAR_MINOR[bar];
+      const sectionB = bar >= 8;
+      const fillBar = bar === 7 || bar === 15;
+
+      // 和声铺底：每小节起始处的四音持续和弦（略微越过小节线交叉淡入淡出）
+      if (s === 0) {
+        const chord = [root + 12, root + 19, root + 24, root + 24 + (minor ? 3 : 4)];
+        for (let i = 0; i < chord.length; i++) musicPad(t, chord[i], MUSIC_BAR_DUR * 1.04, i === 0 ? 0.034 : 0.026);
+      }
+
+      // 行进贝斯：八分音符，第 6 / 14 步跳高八度
+      if (s % 2 === 0) {
+        const octave = (s === 6 || s === 14) ? 12 : 0;
+        const accent = (s === 0 || s === 8) ? 1 : 0.7;
+        musicBass(t, root + octave, accent);
+      }
+
+      // 鼓组：底鼓 1 / 3 拍，军鼓 2 / 4 拍加弱拍鬼音，踩镲八分（B 段加入十六分）
+      if (s === 0 || s === 8) musicKick(t, s === 0 ? 1 : 0.86);
+      else if (s === 14 && (bar % 2 === 1) && !fillBar) musicKick(t, 0.5);
+
+      if (!fillBar && (s === 4 || s === 12)) musicSnare(t, 1);
+      else if (s === 7 || (s === 15 && !fillBar)) musicSnare(t, 0.26);
+
+      if (s % 2 === 0) musicHat(t, (s % 4 === 0) ? 0.72 : 1);
+      else if (sectionB) musicHat(t, 0.45);
+
+      // 第 8 / 16 小节末尾的落地通鼓过门
+      if (fillBar && s >= 12) {
+        const seq = [170, 138, 112, 92];
+        musicTom(t, seq[s - 12], (s - 11) * 0.28 + 0.15);
+      }
+
+      // 主旋律（铜管质感）
+      const lead = MUSIC_LEAD[bar];
+      for (let i = 0; i < lead.length; i++) {
+        if (lead[i][0] === s) musicLead(t, lead[i][1], lead[i][2]);
+      }
+    }
+
+    // 前瞻调度器：每 45ms 检查一次，提前 0.3s 排入音符
+    function musicScheduler() {
+      if (!musicOn || !actx || !musicBus) return;
+      const now = actx.currentTime;
+      if (musicNext < now - 0.05) musicNext = now + 0.04;   // 后台节流后避免补播积压音符
+      while (musicNext < now + 0.3) {
+        scheduleMusicStep(musicStep, musicNext);
+        musicStep = (musicStep + 1) % MUSIC_TOTAL_STEPS;
+        musicNext += MUSIC_STEP_DUR;
+        stats.musicSteps++;
+      }
+    }
+
+    function applyMusicGain() {
+      if (!actx || !musicBus) return;
+      const g = musicBus.gain;
+      const now = actx.currentTime;
+      const target = musicOn ? MUSIC_BASE_GAIN * musicDuck : 0;
+      if (typeof g.cancelAndHoldAtTime === 'function') g.cancelAndHoldAtTime(now);
+      else {
+        g.cancelScheduledValues(now);
+        g.setValueAtTime(g.value, now);
+      }
+      g.setTargetAtTime(target, now, musicOn ? 0.22 : 0.1);
+    }
+
+    api.startMusic = () => {
+      init();
+      if (!actx || !musicBus) return;
+      musicDuck = 1;
+      if (musicOn) { applyMusicGain(); return; }
+      stats.musicStarts++;
+      musicOn = true;
+      musicStep = 0;
+      const now = actx.currentTime;
+      musicBus.gain.cancelScheduledValues(now);
+      musicBus.gain.setValueAtTime(0, now);
+      musicNext = now + 0.08;
+      applyMusicGain();
+      musicScheduler();
+      musicTimer = setInterval(musicScheduler, 45);
+    };
+
+    api.stopMusic = () => {
+      if (!musicOn) return;
+      stats.musicStops++;
+      musicOn = false;
+      if (musicTimer !== null) {
+        clearInterval(musicTimer);
+        musicTimer = null;
+      }
+      applyMusicGain();
+    };
+
+    api.setMusicDuck = (level) => {
+      musicDuck = Math.max(0, Math.min(1, level));
+      applyMusicGain();
     };
 
     api.debug = () => ({
@@ -773,6 +1268,9 @@
       ctxState: actx ? actx.state : 'none',
       muted,
       engineReady,
+      musicOn,
+      musicStep,
+      musicDuck,
       stats: Object.assign({}, stats)
     });
 
@@ -2576,6 +3074,7 @@
 
   function startGame() {
     Sfx.unlock();
+    Sfx.startMusic();
     score = 0;
     lives = diffCfg().lives;
     campaignKills = 0;
@@ -2594,6 +3093,7 @@
     state = 'playing';
     hideOverlay();
     clearKeys();
+    Sfx.startMusic();
     Sfx.ui();
     updateHUD();
   }
@@ -2612,6 +3112,7 @@
     state = 'menu';
     clearKeys();
     Sfx.setEngine(0, false);
+    Sfx.stopMusic();
     renderMenuOverlay();
     updateHUD();
   }
@@ -2621,6 +3122,7 @@
     state = 'paused';
     clearKeys();
     Sfx.setEngine(0, false);
+    Sfx.setMusicDuck(0.55);
     Sfx.ui();
     showPauseOverlay();
     updateHUD();
@@ -2631,6 +3133,7 @@
     state = 'playing';
     hideOverlay();
     clearKeys();
+    Sfx.setMusicDuck(1);
     Sfx.ui();
     updateHUD();
   }
@@ -2643,10 +3146,12 @@
     Sfx.setEngine(0, false);
     if (levelIndex >= LEVELS.length - 1) {
       state = 'victory';
+      Sfx.stopMusic();
       Sfx.victory();
       showVictoryOverlay();
     } else {
       state = 'stageclear';
+      Sfx.setMusicDuck(0.45);
       Sfx.stageClear();
       showStageClearOverlay();
     }
@@ -2657,6 +3162,7 @@
     state = 'gameover';
     clearKeys();
     Sfx.setEngine(0, false);
+    Sfx.stopMusic();
     Sfx.defeat();
     showGameOverOverlay();
     updateHUD();

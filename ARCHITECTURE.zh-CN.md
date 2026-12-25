@@ -1,7 +1,7 @@
 # 坦克大战 · 装甲突击 — 架构设计文档
 
 > 文档版本：1.0  
-> 对应代码：`index.html`（209 行）、`styles.css`（1816 行）、`game.js`（4487 行）、`favicon.ico`  
+> 对应代码：`index.html`（209 行）、`styles.css`（1816 行）、`game.js`（4993 行）、`favicon.ico`  
 > 项目仓库：<https://github.com/lucumt/tank-war>  
 > 语言：[English](./ARCHITECTURE.md) | 简体中文
 
@@ -16,7 +16,7 @@
 - 有代入感的战场表现：带细节的坦克、可破坏砖墙、钢板、动态水面、灌木、尘土、弹坑、车辙与爆炸残骸。
 - 完整可玩的循环：三关战役、三类敌军、三档难度、补给式车组复活、暂停与结算。
 - 键盘操作明确：`WASD` 驾驶车体；方向键以可调步进（10°–45°）旋转炮口；`Q / E` 连续微调到任意角度；`Enter` 开火。
-- 实时合成音效：主炮、命中装甲、跳弹、砖墙、爆炸、装填、引擎低鸣与胜负提示音全部由 Web Audio API 生成。
+- 实时合成音效与音乐：主炮、敌方开火、命中装甲、跳弹、砖墙、爆炸、装填、行驶时的引擎与履带声、战斗全程持续播放的背景音乐，以及胜负提示音全部由 Web Audio API 生成。
 - 可配置：简单 / 中等 / 困难三档难度、每关敌军数量手工设置（1–30 或自动）、炮口步进可选。
 - 可维护与可验证：集中式配置、清晰分层，以及供自动化测试使用的调试接口。
 
@@ -104,7 +104,7 @@
 | --- | --- | --- |
 | 1 | 基础常量与工具 | `WORLD_W/H`、`TILE`、`NAV*`、`clamp`、`normAngle`、`mulberry32` |
 | 2 | 关卡、坦克参数与美术配置 | `LEVELS`、`ENEMY_SPECS`、`DIFFICULTIES`、`ART`、`TURN_STEP_*` |
-| 3 | 音效引擎 | `Sfx`（`fire`、`hit`、`steel`、`brick`、`explosion`、`setEngine` 等） |
+| 3 | 音效与音乐引擎 | `Sfx`（`fire`、`hit`、`steel`、`brick`、`explosion`、`setEngine`、`startMusic`、`stopMusic` 等） |
 | 4 | DOM 引用 | `dom.*` |
 | 5 | 预渲染贴图与地面 | `buildBrick`、`buildSteel`、`buildBush`、`buildGround`、`initSprites` |
 | 6 | 游戏状态 | `state`、`grid`、`player`、`enemies`、`bullets`、`particles`、偏好变量 |
@@ -253,7 +253,7 @@ updateBullets(dt)           // 子步进（每步 ≤ 6px）、瓦片/坦克/对
 filter 死亡敌军
 updateParticles(dt)         // 粒子与瓦片受击闪光寿命
 decayShake(dt)              // 震屏衰减
-Sfx.setEngine(...)          // 引擎低鸣随移动状态变化
+Sfx.setEngine(...)          // 引擎与履带声随行驶状态变化
 通关判定：spawnQueue 为空 && enemies 为空 && 玩家存活 && 无 pendingGameOver
 updateHUD()
 ```
@@ -283,7 +283,7 @@ stateDiagram-v2
 | --- | --- | --- | --- |
 | `menu` | 首页简报与难度 / 敌军数量选择，背景加载第 1 关预览 | `loadLevel(0)` + `renderMenuOverlay()` | 难度、敌军数量、炮口步进、开始、清空、静音、GitHub |
 | `playing` | 正常战斗 | 清空输入、隐藏浮层 | 全部游戏按键 + 顶栏 |
-| `paused` | 战斗冻结，显示暂停简报 | `clearKeys()`、`Sfx.setEngine(0,false)` | 继续、重新开始、清空、静音 |
+| `paused` | 战斗冻结，显示暂停简报 | `clearKeys()`、`Sfx.setEngine(0,false)`、`Sfx.setMusicDuck(0.55)` | 继续、重新开始、清空、静音 |
 | `stageclear` | 非最后一关完成，显示本关奖励与下一关名称 | 结算奖励、播放通关音、清输入 | Enter / 进入下一关 |
 | `victory` | 三关全部完成 | 奖励、播放胜利乐句、显示战役统计 | 再战一场、更换难度 |
 | `gameover` | 车组耗尽 | 播放失败乐句、显示失败统计 | 再战一次、返回首页 |
@@ -294,6 +294,7 @@ stateDiagram-v2
 - **确认键防误触**：浮层打开时按 `Enter` 会执行主操作并置 `fireLocked = true`，直到 `keyup` 才解除，防止“按 Enter 开始 / 继续”后立刻打出一发。
 - **阵亡计时**：玩家被击毁后 `alive = false`；若还有车组，`respawnTimer = 1.9s` 后满血复活并带 `2.8s` 无敌护盾；若车组归零，`pendingGameOver = 1.55s` 后进入 `gameover`。期间敌军继续行动但无法得分。
 - **通关防御**：仅当 `state === 'playing' && !pendingGameOver && player.alive && spawnQueue.length === 0 && enemies.length === 0` 才触发 `stageClear()`，避免玩家阵亡与最后敌军同帧死亡时的状态冲突。
+- **背景音乐**：战斗开始时启动，暂停与通关待机期间继续播放（降低音量闪避）；胜利、作战失败或返回首页时停止——详见 8.3。
 
 ---
 
@@ -522,31 +523,36 @@ else:
 `Sfx` 是独立 IIFE 闭包，首次用户手势（点击 / 按键 / 清空记录）调用 `Sfx.unlock()` → `init()` 时延迟创建：
 
 ```
-Oscillator(saw 44Hz) ─┐
-Oscillator(tri 67Hz) ─┴─ lowpass 180Hz ─┐
-lowpass 噪声(240Hz) ────────────────────┴─ engineGain(0默认) ─┐
-                                                             ▼
-各类一次性 tone/noise 源 ───────────────────────────────► master Gain(0.9 或 0)
-                                                             │
-                                                    DynamicsCompressor
-                                                    threshold -15dB / knee 18
-                                                    ratio 6 / attack 2ms / release 0.2s
-                                                             ▼
-                                                       destination
+引擎：Osc(saw 34→52Hz) + Osc(tri 17→26Hz) + Osc(sq 51→78Hz) + 带通噪声(140Hz)
+      → engineMix → WaveShaper(tanh) → lowpass(240→520Hz) → LFO 颤音(17→26Hz) → engineGain ──┐
+履带：噪声 → highpass(320Hz) → bandpass(1150Hz) → LFO 颤音(14→15Hz) → trackGain ─────────────┤
+一次性音效源（fire / hit / steel / explosion / ...）──────────────────────────────────────────┤
+音乐：mTone() / mNoise() 音符 → musicBus(Gain 0.34 × duck) → 音乐专用 DynamicsCompressor ────┤
+                                                                                              ▼
+                                                                                     master Gain(0.9 或 0)
+                                                                                              │
+                                                                                     DynamicsCompressor
+                                                                                     threshold -15dB / knee 18
+                                                                                     ratio 6 / attack 2ms / release 0.2s
+                                                                                              ▼
+                                                                                         destination
 ```
 
 - **懒加载原因**：浏览器自动播放策略要求用户手势后才能启动 `AudioContext`；未初始化前所有 `Sfx.*` 调用安全空转。
 - **噪声缓冲**：启动时生成 1.5s 白噪声 `AudioBuffer`，`noise()` 每次随机起点循环播放并按需滤波，避免反复生成缓冲。
-- **包络**：`env(g, t, peak, attack, dur)` 使用指数上升 / 指数衰减到 0.0001，防止爆音；`tone()` 支持频率指数扫频 `freqEnd`、延迟、波形类型。
-- **动态压缩**：多路爆炸、命中、引擎同时发声时由压缩器收拢峰值。
+- **包络**：`env(g, t, peak, attack, dur)` 使用指数上升 / 指数衰减到 0.0001，防止爆音；`tone()` 支持频率指数扫频 `freqEnd`、延迟、波形类型。所有新建包络 GainNode 的初值均为 `gain.value = 0`，避免首个自动化事件之前漏出原始采样（消除音符起始爆音）。
+- **分层瞬态工具**：`burst(o)`（支持亚毫秒起音、短暂保持、扫频与可选 WaveShaper 软削波 `drive` 的噪声层，`shaperCurve()` 缓存归一化 `tanh` 曲线）与 `ring(o)`（支持亚毫秒起音与滑音的振荡器层）用于合成炮口爆轰与装甲命中音效：爆裂瞬态、饱和冲击波、次低频轰鸣、延迟回响与不和谐金属模态。
+- **引擎与履带**：柴油机多谐波核心（锯齿波基频、三角波次低频、方波谐波与燃烧噪声）经软削波（`shaperCurve(0.7)`）、低通滤波与锯齿波 LFO 幅度调制形成“突突”脉动；履带层为高通 / 带通噪声并叠加履带节距频率的锯齿波颤音，仅在行驶时出声。`setEngine(level, moving)` 每帧仅通过 `setTargetAtTime` 设置平滑目标值（怠速 35Hz → 行驶 52Hz，滤波 300→520Hz，履带增益 0→0.054），因此怠速低鸣、起步与停车过渡平滑。
+- **背景音乐总线**：音乐音符经过 `musicBus`（淡入淡出与闪避控制）及专用 DynamicsCompressor 后汇入主压缩器，使音乐铺底持续存在而又不影响炮火峰值。
+- **动态压缩**：多路爆炸、命中、引擎与音乐同时发声时由压缩器链路收拢峰值。
 
 ### 8.2 音效配方
 
 | API | 构成 | 触发时机 |
 | --- | --- | --- |
-| `fire(isPlayer, kind)` | 低通噪声扫频 2400→150Hz + 高通噪声单击 + 低频正弦 155→40Hz + 三角波 92→32Hz；玩家更响，重坦更低沉，轻坦更高更快 | 玩家 / 敌军开火 |
-| `hit(isPlayerHit)` | 带通噪声 2400→900Hz + 低通噪声 + 方波 430→230Hz + 三角波 930→850Hz + 正弦 1490→1300Hz + 低频 122→42Hz；玩家受击追加锯齿波高频成分 | 每次炮弹命中坦克装甲（含致命一击） |
-| `steel()` | 高通噪声 + 三角波 1650→1420Hz + 正弦 2470→2350Hz | 命中钢板、无敌跳弹、炮弹对撞、出生护盾 |
+| `fire(isPlayer, kind)` | 五层爆轰结构：出膛激波瞬态（高通 / 带通噪声，0.5ms 起音）+ 软削波扫频噪声爆轰主体（drive 0.55）+ 下滑音次低频冲击波（正弦 148→38、三角波 82→28、正弦 46→21Hz）+ 延迟远场回响（0.15s / 0.38s）+ 炮闩复进机械声；玩家最响，重坦更低沉更悠长（音高 ×0.8、长度 ×1.28），轻坦更高更短促（音高 ×1.26、长度 ×0.78） | 玩家 / 敌军开火 |
+| `hit(isPlayerHit)` | 撞击瞬态（高通 + 带通噪声爆裂）+ 9 个非谐波衰减金属模态（基频 352Hz × 1 / 1.58 / 2.31 / 3.17 / 4.05 / 5.42 / 6.75 / 9.1 / 11.3，音高带随机微扰）+ 车体闷响（正弦 124→42Hz、三角波 66→29Hz、软削波低通噪声）+ 延迟碎屑颤动；玩家受击时模态衰减 ×1.4、音高更低并叠加刮擦失真层 | 每次炮弹命中坦克装甲（含致命一击） |
+| `steel()` | 跳弹金属声：高通撞击瞬态 + 6 个钢板非谐波模态（基频 1180Hz × 1 / 1.47 / 2.09 / 2.93 / 3.88 / 5.13）+ 下滑音跳弹尖啸（正弦 3100→1250Hz、三角波 4650→2400Hz）+ 轻微钢板闷响 | 命中钢板、无敌跳弹、炮弹对撞、出生护盾 |
 | `brick(shatter)` | 带通噪声 560→240Hz + 正弦 96→45Hz；`shatter=true` 追加 3 段延迟低通/带通碎裂声 | 砖墙受击 / 崩塌 |
 | `explosion(big)` | 低通噪声 1700→65Hz + 高通噪声 + 正弦 112→27Hz + 三角波 62→24Hz + 3 段延迟爆炸回响 | 坦克被击毁（中型/重型与大爆炸 `big=true`） |
 | `reload()` | 720→940Hz 三角波短音 + 高通小噪声 | 玩家装填完成瞬间 |
@@ -556,10 +562,27 @@ lowpass 噪声(240Hz) ───────────────────�
 | `stageClear()` | 三角波旋律 G4-C5-E5-G5 + 低音 | 非最终关通关 |
 | `victory()` | G4-C5-E5-G5-C6 旋律 + 低音叠层 | 战役胜利 |
 | `defeat()` | 锯齿波下行 + 正弦低音下行 | 作战失败 |
-| `setEngine(level, moving)` | 平滑调节 `engineGain` 目标值与引擎基频（40 + level×17 + moving×4 Hz） | 每帧由 `update` 调用：行驶 1.0、怠速 0.42、暂停/阵亡/结算 0 |
+| `setEngine(level, moving)` | 驱动柴油机与履带两层（见 8.1）：行驶时增益 0.072 / 音高 52Hz / 滤波 520Hz / 履带增益 0.054；怠速时增益 0.033 / 音高 35Hz / 滤波 300Hz；停车为 0；所有变化以 `setTargetAtTime`（0.09–0.16s）平滑过渡 | 每帧由 `update` 调用：行驶 1.0、怠速 0.42、暂停/阵亡/结算 0 |
 
-- 静音：`muted` 保存在 `localStorage('tk-muted')`，`master.gain` 平滑归零；`stats` 记录各音效调用次数供调试快照读取。
-- 所有音效均为参数化合成，无任何 `.mp3 / .wav / .ogg` 文件。
+- 静音：`muted` 保存在 `localStorage('tk-muted')`，`master.gain` 平滑归零（音乐同样受控）；`stats` 记录各音效调用次数（含 `engineUpdates`、`musicStarts`、`musicStops`、`musicSteps`）供调试快照读取。
+- 所有音效与音乐均为参数化合成，无任何 `.mp3 / .wav / .ogg` 文件。
+
+### 8.3 背景音乐
+
+- **编曲**：完全由 Web Audio 实时合成的 104 BPM、d 小调 16 小节循环（单小节约 2.31s，整段循环约 36.92s），分为 A / B 两个 8 小节乐段，均以属和弦 A 收束，循环首尾无缝衔接。配器包括：每小节四音持续和弦铺底（三角波 + 失谐锯齿波，带保持-释放 `sustain` 包络）、八分音符行进锯齿贝斯（第 6 / 14 步跳高八度）、第 1 / 3 拍底鼓、第 2 / 4 拍军鼓加弱拍鬼音、八分音符踩镲（B 段加入十六分）、第 8 / 16 小节末尾的落地通鼓过门，以及带低八度垫音的铜管质感锯齿波主旋律（A / B 段旋律不同）。所有音符由 `mTone()` / `mNoise()` 生成并汇入 `musicBus`。
+- **调度**：`musicScheduler()` 每 45ms 运行一次，在 AudioContext 时钟上提前 0.3s 排入音符（`MUSIC_STEP_DUR = 60 / 104 / 4`）；若定时器被后台节流，则跳过积压音符并把 `musicNext` 重置到 `currentTime + 0.04`；步进计数到 256 步（16 小节）回绕，因此音乐持续无缝播放。
+- **生命周期与闪避**：
+
+| 场景 | 调用 | 音乐行为 |
+| --- | --- | --- |
+| 开始游戏 / 进入下一关 | `Sfx.startMusic()` | 未播放则从第 0 步开始；已在播放则把闪避恢复为 1.0；增益淡入 |
+| 暂停 | `Sfx.setMusicDuck(0.55)` | 降低音量继续播放 |
+| 继续 | `Sfx.setMusicDuck(1)` | 恢复满音量 |
+| 通关（非最终关） | `Sfx.setMusicDuck(0.45)` | 在通关提示音下继续轻声播放，直到进入下一关 |
+| 胜利 / 作战失败 | `Sfx.stopMusic()` | 约 0.3s 淡出后由胜利 / 失败乐句接管 |
+| 返回首页 | `Sfx.stopMusic()` | 停止；首页本身不播放背景音乐 |
+
+- **混音目标**（OfflineAudioContext 实测）：音乐 RMS ≈ −30 dBFS、峰值 ≈ −11 dBFS，整段循环响度平稳，峰值低于主炮（≈ −7 dBFS）；闪避只缩放 `musicBus.gain`，静音仍统一作用于 `master.gain`。
 
 ---
 
@@ -678,7 +701,7 @@ setTurnStep(30, false)   // 恢复 30°，不写回存储
 
 | 方法 | 作用 |
 | --- | --- |
-| `snapshot()` | 返回可序列化快照：`state`、`difficulty`、`turnStepDeg`、`enemyCountOverride`、`levelIndex/levelName`、`lives/livesMax`、`overlayAction/overlayHidden`、`levelKills/levelTotal`、`spawnQueue`、玩家位置/角度/装填/无敌、存活敌军（含缩放后属性）、子弹、各类瓦片计数、粒子数、按住的键、`audio` 上下文状态、静音与各音效调用计数 |
+| `snapshot()` | 返回可序列化快照：`state`、`difficulty`、`turnStepDeg`、`enemyCountOverride`、`levelIndex/levelName`、`lives/livesMax`、`overlayAction/overlayHidden`、`levelKills/levelTotal`、`spawnQueue`、玩家位置/角度/装填/无敌、存活敌军（含缩放后属性）、子弹、各类瓦片计数、粒子数、按住的键、`audio` 上下文状态、静音、音乐状态（`musicOn / musicStep / musicDuck`）与各音效调用计数 |
 | `setPlayer(x, y, turretAngle, hullAngle)` | 传送并设定朝向（会清除无敌） |
 | `spawnEnemyAt(kind, x, y, angle)` | 直接生成敌车（`spawnT` 设为 0.001） |
 | `spawnPoints()` | 返回当前关卡出生点与角度 |
@@ -729,7 +752,7 @@ setTurnStep(30, false)   // 恢复 30°，不写回存储
 
 - 数值统一放 `DIFFICULTIES` / `ENEMY_SPECS` / `PLAYER_*` 常量，避免散落魔法数。
 - 新增持久化偏好时使用 `tk-` 前缀，即可自动被“清空记录”清除；同时在 `boot()` 中校验并恢复，在 `clearAllHistory()` 中重置默认值。
-- 新增音效时在 `Sfx` 内用 `tone()/noise()` 组合，并在 `stats` 中计数，便于调试快照断言。
+- 新增音效时在 `Sfx` 内用 `tone()/noise()`（或分层工具 `burst()/ring()`）组合，并在 `stats` 中计数，便于调试快照断言；音乐音符用 `mTone()/mNoise()` 写入 `musicBus`，并在 `scheduleMusicStep()` 中编排。
 
 ---
 
@@ -762,6 +785,6 @@ setTurnStep(30, false)   // 恢复 30°，不写回存储
 | 炮弹与伤害 | `updateBullets / hitTile / damageEnemy / killEnemy / damagePlayer` |
 | 渲染 | `render / drawTank / drawWater / drawAimGuide / drawBullets / drawParticles` |
 | 预渲染 | `buildGround / buildBrick / buildSteel / buildBush / initSprites` |
-| 音效 | `Sfx`（`fire / hit / steel / brick / explosion / setEngine` 等） |
+| 音效与音乐 | `Sfx`（`fire / hit / steel / brick / explosion / setEngine / startMusic / stopMusic / setMusicDuck` 等） |
 | 菜单与持久化 | `setDifficulty / setEnemyCountOverride / setTurnStep / clearAllHistory / updateHUD` |
 | 启动与调试 | `boot / window.__tankDebug` |
