@@ -28,6 +28,8 @@ For implementation details and system architecture, see [ARCHITECTURE.md](./ARCH
 
 You can open `index.html` directly in a browser to run the game — double-click it, or drag it into the browser window (Edge / Chrome desktop browsers recommended). No installation, build step or network connection is required, so it runs straight from the local file.
 
+Running the game itself requires no dependencies — Node.js, npm and third-party packages are not needed. Node.js 22+ is only required when running the unit tests (`node --test tests/theme.test.mjs`); see [Technical Notes](#technical-notes).
+
 To serve it from a local server instead, run the following in the current directory:
 
 ```bash
@@ -140,4 +142,4 @@ tank-war/
 - Ground, brick, steel and bush textures are procedurally pre-rendered at startup for detail and performance.
 - The sound engine includes a dynamics compressor to prevent clipping when multiple sounds play at once.
 - On narrow screens the home and result overlays switch to full-screen modals; a desktop browser is recommended for full keyboard control.
-- Run `node --test tests/theme.test.mjs` to regression-test day / night switching, persistence and text contrast (requires Edge or Chrome installed locally; set `BROWSER_PATH` to override the browser path).
+- Running the game requires no dependencies (no Node.js, npm or third-party packages). Node.js 22+ and a local Edge or Chrome installation are only needed to run the unit tests `node --test tests/theme.test.mjs` (set `BROWSER_PATH` to override the browser path), which regression-test day / night switching, persistence and text contrast.

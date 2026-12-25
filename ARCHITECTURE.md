@@ -25,7 +25,7 @@ Implement a top-down tank battle game with pure HTML, CSS and vanilla JavaScript
 | Constraint | Architectural decision |
 | --- | --- |
 | Must run locally by double-clicking, without build tools | Single-page static assets; `game.js` uses a classic script + IIFE, no ES Modules (module scripts are restricted by CORS under `file://`); all levels, stats and art parameters are embedded in code, no `fetch` of external JSON |
-| Zero third-party dependencies, works offline | No engine, fonts or images are imported; fonts use the system font stack only; all sprites, ground and icons are procedurally generated with Canvas / inline SVG |
+| Zero third-party dependencies, works offline | No engine, fonts or images are imported; fonts use the system font stack only; all sprites, ground and icons are procedurally generated with Canvas / inline SVG; running the game needs no runtime at all (no Node.js / npm), and only the `tests/theme.test.mjs` unit tests require Node.js 22+ with a local Edge / Chrome |
 | Battlefield presentation should be "true to life" | Logical coordinates 960×600, 40px tiles; hull, turret and tracks drawn independently; multi-layer particles and persistent ground marks |
 | Controls went through many iterations | The gun uses "target angle `aimTarget` + immediately synchronized `turretAngle`", decoupling discrete arrow-key stepping from `Q/E` continuous fine-tuning; the step angle can be changed at runtime |
 | Enemies must not overlap | Hulls use bounding-circle solid collision: movement checks other tanks, pathfinding predicts occupancy and changes lanes, stuck tanks yield briefly, plus a two-pass safety separation as fallback |
