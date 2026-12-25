@@ -5,6 +5,18 @@
 
 English | [简体中文](./README.md)
 
+## Table of Contents
+
+- [Quick Start](#quick-start)
+- [Controls](#controls)
+  - [Gun Aiming](#gun-aiming)
+- [Three Difficulties and Manual Enemy Count](#three-difficulties-and-manual-enemy-count)
+- [Gameplay and Content](#gameplay-and-content)
+- [Local Data and One-Click Clear](#local-data-and-one-click-clear)
+- [Architecture Overview](#architecture-overview)
+- [File Structure](#file-structure)
+- [Technical Notes](#technical-notes)
+
 A top-down tank battle game built with pure HTML + CSS + vanilla JavaScript. No build step, no network access, and no third-party dependencies — just double-click `index.html` to run it offline in a browser.
 
 Project URL: <https://github.com/lucumt/tank-war> (the GitHub icon in the top-right corner opens it directly)  
