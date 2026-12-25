@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="坦克大战：纯 HTML、CSS、JavaScript 构建的俯视角装甲对战游戏，支持键盘操作与实时合成音效，可离线运行。">
+  <title>坦克大战 · 装甲突击</title>
+  <link rel="icon" href="favicon.ico" type="image/x-icon">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="page">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 32 32" focusable="false">
+            <rect x="2.5" y="7.5" width="5.5" height="17" rx="1.6" fill="currentColor"/>
+            <rect x="24" y="7.5" width="5.5" height="17" rx="1.6" fill="currentColor"/>
+            <rect x="6.5" y="10" width="19" height="12" rx="2.4" fill="currentColor"/>
+            <rect x="14.2" y="1.2" width="3.6" height="17.5" rx="1.4" fill="currentColor"/>
+            <circle cx="16" cy="17" r="5.8" fill="currentColor" stroke="#d99a3d" stroke-width="1.8"/>
+            <circle cx="16" cy="17" r="1.8" fill="#d99a3d"/>
+          </svg>
+        </span>
+        <div class="brand-text">
+          <p class="brand-kicker">装甲突击 · 1944</p>
+          <h1>坦克大战</h1>
+        </div>
+      </div>
+
+      <div class="top-actions">
+        <span class="status-chip" id="statusChip">
+          <i class="status-dot" aria-hidden="true"></i>
+          <span id="topStatus">等待出击</span>
+        </span>
+        <button type="button" class="ghost-btn" id="clearDataBtn" title="一键清空本地历史数据（难度、静音设置等）">清空记录</button>
+        <button type="button" class="ghost-btn" id="soundBtn" aria-pressed="true" title="切换音效 (M)">音效 开</button>
+        <button type="button" class="ghost-btn" id="pauseBtn" title="暂停 / 继续 (P)" disabled>暂停</button>
+        <a class="github-link" href="https://github.com/lucumt/tank" target="_blank" rel="noopener noreferrer" aria-label="在 GitHub 查看本项目源码（https://github.com/lucumt/tank）" title="https://github.com/lucumt/tank">
+          <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+            <path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-2.92-.88-2.92-2.95 0-.66.23-1.2.61-1.63-.06-.15-.27-.76.06-1.58 0 0 .57-.18 1.87.7.54-.15 1.12-.23 1.7-.23.58 0 1.16.08 1.7.23 1.3-.88 1.87-.7 1.87-.7.33.82.12 1.43.06 1.58.38.43.61.97.61 1.63 0 2.08-1.15 2.75-2.92 2.95.3.26.56.76.56 1.54 0 1.11-.01 2.01-.01 2.29 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"/>
+          </svg>
+        </a>
+      </div>
+    </header>
+
+    <main class="layout">
+      <section class="battlefield" aria-label="战场区域">
+        <div class="stage-head">
+          <div class="stage-title">
+            <span class="tag" id="levelTag">作战 01</span>
+            <strong id="stageName">前哨防线</strong>
+          </div>
+          <div class="stage-objective">
+            <span class="objective-label">目标</span>
+            <span>击毁全部敌方坦克</span>
+          </div>
+          <div class="difficulty-chip" id="difficultyChip" title="当前难度">
+            <span>难度</span><b id="difficultyLabel">中等</b>
+          </div>
+          <div class="enemy-counter">
+            <span>敌军剩余</span>
+            <strong id="enemyLeft">00</strong>
+          </div>
+        </div>
+
+        <div class="stage-frame" id="stageFrame">
+          <i class="bolt b1" aria-hidden="true"></i>
+          <i class="bolt b2" aria-hidden="true"></i>
+          <i class="bolt b3" aria-hidden="true"></i>
+          <i class="bolt b4" aria-hidden="true"></i>
+          <canvas id="game" width="960" height="600" tabindex="0" role="img" aria-label="坦克大战游戏画面：使用 WASD 移动，方向键按设定角度步进转动炮口，Q 和 E 连续微调至任意角度，Enter 开火"></canvas>
+          <div class="hit-vignette" id="hitVignette" aria-hidden="true"></div>
+          <div class="overlay" id="overlay" role="dialog" aria-modal="true" aria-label="作战简报" hidden></div>
+        </div>
+      </section>
+
+      <aside class="console" aria-label="车组面板">
+        <section class="panel">
+          <div class="panel-head">
+            <h2>车组状态</h2>
+            <span class="micro" id="crewState">装甲完好</span>
+          </div>
+
+          <div class="readout">
+            <div class="readout-top">
+              <span>装甲值</span>
+              <strong id="hpValue">100</strong>
+            </div>
+            <div class="bar armor-bar" id="armorBar" role="progressbar" aria-label="装甲值" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
+              <span id="hpFill"></span>
+            </div>
+          </div>
+
+          <div class="readout">
+            <div class="readout-top">
+              <span>火炮</span>
+              <strong id="reloadState">就绪</strong>
+            </div>
+            <div class="bar reload-bar is-ready" id="reloadBar" role="progressbar" aria-label="火炮装填" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
+              <span id="reloadFill"></span>
+            </div>
+          </div>
+
+          <div class="status-grid">
+            <div class="stat">
+              <span>炮口方位</span>
+              <div class="aim-readout">
+                <strong id="aimDir">北</strong>
+                <em id="aimDeg">000°</em>
+              </div>
+            </div>
+            <div class="stat">
+              <span>剩余车组</span>
+              <div class="lives" id="livesDots" aria-label="剩余车组 3"></div>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head">
+            <h2>战况</h2>
+            <span class="micro" id="battleStage">第 1 / 3 关</span>
+          </div>
+
+          <div class="score-block">
+            <span>战功</span>
+            <strong id="scoreValue">000000</strong>
+          </div>
+
+          <div class="bars-row">
+            <div class="stat">
+              <span>击毁</span>
+              <strong id="killValue">0 / 6</strong>
+            </div>
+            <div class="stat">
+              <span>关卡进度</span>
+              <div class="pips" id="levelPips" aria-hidden="true"></div>
+            </div>
+          </div>
+
+          <div class="roster" id="roster" aria-label="敌方剩余兵力"></div>
+        </section>
+
+        <section class="panel controls-panel">
+          <div class="panel-head">
+            <h2>操作</h2>
+            <label class="turn-step" for="turnStepSelect" title="方向键每次转动炮口的角度">
+              <span>炮口步进</span>
+              <select id="turnStepSelect" aria-label="方向键单次转动炮口角度">
+                <option value="10">10°</option>
+                <option value="15">15°</option>
+                <option value="20">20°</option>
+                <option value="30" selected>30°</option>
+                <option value="45">45°</option>
+              </select>
+            </label>
+          </div>
+
+          <div class="keymap">
+            <div class="key-group">
+              <div class="key-row">
+                <kbd data-code="KeyW">W</kbd>
+              </div>
+              <div class="key-row">
+                <kbd data-code="KeyA">A</kbd>
+                <kbd data-code="KeyS">S</kbd>
+                <kbd data-code="KeyD">D</kbd>
+              </div>
+              <p>车体移动</p>
+            </div>
+
+            <div class="key-group">
+              <div class="key-row">
+                <kbd data-code="ArrowUp" aria-label="上方向键">↑</kbd>
+              </div>
+              <div class="key-row">
+                <kbd data-code="ArrowLeft" aria-label="左方向键">←</kbd>
+                <kbd data-code="ArrowDown" aria-label="下方向键">↓</kbd>
+                <kbd data-code="ArrowRight" aria-label="右方向键">→</kbd>
+              </div>
+              <p>炮口 · 每次 <span id="turnStepLabel">30°</span></p>
+            </div>
+
+            <div class="key-group">
+              <div class="key-row">
+                <kbd class="wide" data-code="Enter">Enter</kbd>
+              </div>
+              <p>发射炮弹</p>
+            </div>
+          </div>
+
+          <p class="control-note"><span class="nowrap"><kbd class="inline" data-code="KeyQ">Q</kbd><kbd class="inline" data-code="KeyE">E</kbd> 按住微调至任意角度</span>；方向键按步进旋转（<span class="nowrap">←↑ 逆时针</span> / <span class="nowrap">→↓ 顺时针</span>）。<span class="nowrap"><kbd class="inline">P</kbd> 暂停 · <kbd class="inline">M</kbd> 静音</span></p>
+        </section>
+      </aside>
+    </main>
+
+    <footer class="footer">
+      <span>离线可玩 · 战场与音效均为实时生成</span>
+      <span class="footer-mid">W A S D 移动 · 方向键 步进炮口 · Q / E 微调 · Enter 开火</span>
+      <span>P 暂停 · M 静音</span>
+    </footer>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="game.js"></script>
+</body>
+</html>
