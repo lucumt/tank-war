@@ -9,7 +9,7 @@ For implementation details and system architecture, see [ARCHITECTURE.md](./ARCH
 
 ## Quick Start
 
-Simply double-click `index.html` to open it (Edge / Chrome desktop browsers recommended).
+You can open `index.html` directly in a browser to run the game — double-click it, or drag it into the browser window (Edge / Chrome desktop browsers recommended). No installation, build step or network connection is required, so it runs straight from the local file.
 
 To serve it from a local server instead, run the following in the current directory:
 
