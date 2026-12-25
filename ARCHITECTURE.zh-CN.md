@@ -87,9 +87,10 @@
 
 | 文件 | 职责 | 不负责 |
 | --- | --- | --- |
-| `index.html` | 顶栏（状态、清空记录、音效、暂停、GitHub 图标）、战场框架、Canvas、HUD 面板、键位提示、toast、浮层挂载点 `#overlay` | 游戏规则、Canvas 绘制 |
-| `styles.css` | 设计令牌、战时指挥台视觉、响应式断点、按键高亮、受伤红晕、toast、浮层与表单控件样式 | 游戏逻辑 |
-| `game.js` | 全部运行时逻辑：配置、状态机、输入、物理、AI、渲染、音效、HUD 同步、持久化、调试接口 | 资源加载、网络请求 |
+| `index.html` | 顶栏（状态、白天 / 夜间切换、清空记录、音效、暂停、GitHub 图标）、首屏主题恢复脚本、战场框架、Canvas、HUD 面板、键位提示、toast、浮层挂载点 `#overlay` | 游戏规则、Canvas 绘制 |
+| `styles.css` | 设计令牌、夜间 / 白天双主题变量与覆盖、响应式断点、按键高亮、受伤红晕、toast、浮层与表单控件样式 | 游戏逻辑 |
+| `game.js` | 全部运行时逻辑：配置、状态机、主题切换、输入、物理、AI、渲染、音效、HUD 同步、持久化、调试接口 | 资源加载、网络请求 |
+| `tests/theme.test.mjs` | 主题切换回归测试：默认模式、按钮位置、偏好持久化、清空记录、非法值回退、窄屏溢出、表面明暗与文本对比度 | 游戏逻辑实现 |
 | `favicon.ico` | 内嵌 16 / 32 / 48 像素 PNG 的 ICO 图标，与品牌坦克剪影一致 | — |
 | `deepseek.svg` | README 顶部声明中展示的 DeepSeek 图标 | — |
 | `tank-war-page.png` | README 中展示的游戏画面截图 | — |
@@ -592,9 +593,11 @@ else:
 
 ### 9.1 页面结构与视觉语言
 
-- **主题**：战时指挥台 / 野战简报。暗橄榄底色（`#10130d`–`#161a12`）叠加径向暖光、等高线重复渐变与 SVG 噪点做旧；面板为带左上角信号赭黄角标的钢制仪表板；正文使用做旧纸色（`#efe6d0`），信号色为赭黄（`#d99a3d / #f2b95c`）、危险橙红（`#dd5c34`）、成功橄榄绿（`#97ab61`）。
+- **主题**：两套基于 CSS 变量的视觉主题，由 `<html data-theme="dark|light">` 切换，默认 `dark`；两套主题共用同一套语义变量（`--accent-text`、`--surface-sunken`、`--panel-bg-1/2`、`--frame-bg-*`、`--briefing-bg-*`、`--key-bg-*` 等），`html[data-theme="light"]` 只覆盖变量值；Canvas 战场画面与贴图不随主题改变。
+  - **夜间模式（战时指挥台 / 野战简报）**：暗橄榄底色（`#10130d`–`#161a12`）叠加径向暖光、等高线重复渐变与 SVG 噪点做旧；面板为带左上角信号赭黄角标的钢制仪表板；正文使用做旧纸色（`#efe6d0`），信号色为赭黄（`#d99a3d / #f2b95c`）、危险橙红（`#dd5c34`）、成功橄榄绿（`#97ab61`）。
+  - **白天模式（暖纸色野战简报）**：暖纸底色（`#f1ead9`–`#ddd3bb`）叠加柔和暖光与浅色等高线；面板为米白纸面（`#f9f4e8`–`#ebe3cf`），正文改为深橄榄墨色（`#29261a`），浅底上的强调文字与边框改用深赭黄（`#8a4f0d`）、深橄榄绿（`#4c6520`）与深砖红（`#a83615`）；填充型控件仍使用亮赭黄（`#cf8c2b / #e6a848`）配深色墨字；画框、键帽、浮层与 Toast 通过对应变量切换为浅色做旧钢框 / 象牙键帽 / 纸面卡片。
 - **字体**：`Bahnschrift / DIN Alternate / Microsoft YaHei` 作为 UI 与数字字体（数字使用 SemiCondensed 与等宽数字特性）；关卡名使用 `STZhongsong / Songti SC / SimSun` 衬线体，形成“军用地图标题”的对比。
-- **顶栏**：品牌徽标 + 标题；右侧依次为状态胶囊（等待出击 / 战斗中 / 已暂停 / 防线突破 / 战役胜利 / 作战失败，带呼吸点）、`清空记录`、`音效 开/关`、`暂停/继续`、仅图标的 GitHub 图标链接（`target="_blank" rel="noopener noreferrer"`，无障碍名称与 `title` 为完整地址）。
+- **顶栏**：品牌徽标 + 标题；右侧依次为状态胶囊（等待出击 / 战斗中 / 已暂停 / 防线突破 / 战役胜利 / 作战失败，带呼吸点）、`白天模式 / 夜间模式` 切换按钮（太阳 / 月亮图标由 CSS 按主题显隐，`title` 为「切换白天 / 夜间模式」，`aria-label` 随当前模式更新）、`清空记录`、`音效 开/关`、`暂停/继续`、仅图标的 GitHub 图标链接（`target="_blank" rel="noopener noreferrer"`，无障碍名称与 `title` 为完整地址）。
 - **主区**：左为标题条（关卡编号、衬线关卡名、目标、难度徽章、敌军剩余数）+ 带 4 颗螺栓的钢制画框、Canvas、受伤红晕、`#overlay` 浮层；右为三块面板（车组状态、战况、操作）。
 - **战场区标题条**的难度徽章颜色随难度变化（简单橄榄绿、中等赭黄、困难橙红）。
 
@@ -607,7 +610,7 @@ else:
 | 车组状态 | 装甲值（分段进度条，>60 绿 / 30–60 赭 / ≤30 红）、火炮（就绪/装填中/重编中/离线 + 装填进度条）、炮口方位（8 方位 + 精确度数）、剩余车组菱形（槽位数 = 难度车组数） | `player.hp`、`player.reload / reloadMax`、`player.turretAngle`、`lives`、`diffCfg().lives` |
 | 战况 | 战功 6 位补零、击毁 `已击杀 / 本关总数`、三枚关卡进度斜切条、敌方兵力卡（轻/中/重剩余数量，归零变暗） | `score`、`levelKills`、`levelTotal`、`levelIndex`、`typeTotals - killByType` |
 | 操作 | `WASD / 方向键 / Enter` 键帽、当前步进角度、`Q / E` 与 `P / M` 提示、`炮口步进` 下拉框 | `keyVisuals[code]` 高亮、`turnStepDeg` |
-| 顶栏 | 状态文案与颜色、音效文案与 `aria-pressed`、暂停按钮可用性 | `state`、`Sfx.isMuted()` |
+| 顶栏 | 状态文案与颜色、主题文案与 `aria-label`、音效文案与 `aria-pressed`、暂停按钮可用性 | `state`、`currentTheme`、`Sfx.isMuted()` |
 
 ### 9.3 浮层（Overlay）系统
 
@@ -615,7 +618,7 @@ else:
 - 浮层种类：首页简报（`start`）、暂停（`resume`）、关卡突破（`next`）、战役胜利（`start`）、作战失败（`start`）。按钮统一带 `data-action`，由 `#overlay` 上的事件委托调用 `doAction()`。
 - **首页简报**内容：文档号 + 倾斜印章、标题、两行导语、难度单选卡（`role=radiogroup`）、敌军数量设置行（`−` / 数字输入 / `+` / `自动`）、三行操作速查、主按钮 `开始战斗` 与 Enter 提示。
 - **首页设置联动**：难度、敌军数量、炮口步进改变时同步调用 `applyDifficultyUI()`、`updateEnemyCountUI()`、`refreshMenuPreviewCounts()`、`updateHUD()`，使菜单背后的“敌军剩余 / 击毁 x/y / 兵力构成”预览立即反映当前选择（例如手动设 15 辆时 HUD 显示 `15` 与按兵种配比循环后的构成）。
-- **窄屏策略**：`≤ 880px` 时 `#overlay` 改为 `position: fixed; inset: 0; z-index: 60` 的全屏模态并带深色模糊背景，避免宽 352px 的小画布裁切 500px 高的简报卡片；卡片 `margin: auto` 兼顾居中与滚动。
+- **窄屏策略**：`≤ 880px` 时 `#overlay` 改为 `position: fixed; inset: 0; z-index: 60` 的全屏模态并带主题适配的模糊背景（`--overlay-bg-solid`），避免宽 352px 的小画布裁切 500px 高的简报卡片；卡片 `margin: auto` 兼顾居中与滚动。
 
 ### 9.4 敌军数量设置的手工模式
 
@@ -639,7 +642,7 @@ else:
 | `≤ 880px` | 浮层改为全屏模态 |
 | `≤ 680px` | 顶栏换行，操作按钮收紧，键位/设置控件适配窄屏 |
 
-- 语义与无障碍：按钮均为真实 `<button>`；难度为 `role=radio` + `aria-checked`；装甲/装填条为 `role=progressbar` 并动态更新 `aria-valuenow`；toast `role=status aria-live=polite`；图标链接有 `aria-label`；所有关键控件有 `:focus-visible` 描边；`prefers-reduced-motion` 下动画与过渡缩至 0.001ms。
+- 语义与无障碍：按钮均为真实 `<button>`；焦点在按钮或链接上时 `onKeyDown` 不拦截 Enter / Space，交给浏览器原生激活；主题切换按钮经键盘激活后保留焦点，仅鼠标 / 触摸点击后移除焦点；难度为 `role=radio` + `aria-checked`；装甲/装填条为 `role=progressbar` 并动态更新 `aria-valuenow`；toast `role=status aria-live=polite`；图标链接有 `aria-label`；所有关键控件有 `:focus-visible` 描边；`prefers-reduced-motion` 下动画与过渡缩至 0.001ms。
 - 键盘可达性：首页全部设置可纯键盘操作（方向键切难度、数字键直选、Tab 到输入框/步进/自动按钮、Enter 开始）。
 
 ### 9.6 Toast 与清空记录
@@ -659,37 +662,42 @@ else:
 | `tk-enemy-count` | 整数字符串 `1–30`；自动模式不存 | `setEnemyCountOverride()` | 不存在 → 自动模式 |
 | `tk-turn-step` | `10` / `15` / `20` / `30` / `45` | `setTurnStep()`（仅 `persist !== false`） | 不存在 → 30° |
 | `tk-muted` | `1` / `0` | `Sfx.setMuted()` | 不存在 → 未静音 |
+| `tk-theme` | `dark` / `light` | `applyTheme()`（仅 `persist !== false`，由 `toggleTheme()` 调用） | 不存在或非法 → `dark`（夜间） |
 
 所有 `localStorage` 读写均包裹 `try/catch`（兼容隐私模式或 `file://` 存储受限场景），读取时做类型与范围校验。
+
+`<head>` 中有一段内联脚本在样式表之前执行：仅当 `tk-theme === 'light'` 时立即给 `<html>` 设置 `data-theme="light"`，避免保存了白天偏好的用户首屏先闪一下深色；`game.js` 启动后再统一校验并同步控件。
 
 ### 10.2 启动恢复顺序（`boot()`）
 
 1. 收集 `kbd[data-code]` 到 `keyVisuals` 映射（键帽高亮）。
 2. `initSprites()` 生成全部贴图；`syncMuteUI()` 同步音效按钮。
-3. 读取并校验 `tk-diff`、`tk-enemy-count`、`tk-turn-step`；`setTurnStep(..., false)` 不写回存储。
+3. 读取并校验 `tk-diff`、`tk-enemy-count`、`tk-turn-step`、`tk-theme`；`applyTheme(storedTheme, false)` 同步 `data-theme` 与切换按钮文案 / `aria-label`（不写回存储）；`setTurnStep(..., false)` 同样不写回存储。
 4. `lives = diffCfg().lives`；`applyDifficultyUI()`；`loadLevel(0)` 构建地面、网格与预览 HUD。
 5. `state = 'menu'`；`renderMenuOverlay()`；`updateHUD()`。
-6. `resizeCanvas()` 并注册 `ResizeObserver`、`resize`、`keydown`、`keyup`、`blur`、`visibilitychange`、`#overlay` 的 click / input / change、顶栏按钮、`turnStepSelect` 的 change。
+6. `resizeCanvas()` 并注册 `ResizeObserver`、`resize`、`keydown`、`keyup`、`blur`、`visibilitychange`、`#overlay` 的 click / input / change、顶栏按钮（含 `#themeBtn` 点击切换主题）、`turnStepSelect` 的 change。
 7. `requestAnimationFrame(frame)` 启动主循环。
 
 ### 10.3 清空历史 `clearAllHistory()`
 
 ```
 Sfx.unlock()
-Sfx.setMuted(false)      // 取消静音；内部会写入 tk-muted，随后被清除
-clearStoredKeys()        // 收集并删除 localStorage 中所有以 "tk-" 开头的键
+Sfx.setMuted(false)        // 取消静音；内部会写入 tk-muted，随后被清除
+clearStoredKeys()          // 收集并删除 localStorage 中所有以 "tk-" 开头的键
+applyTheme('dark', false)  // 恢复夜间模式并同步按钮，不写回存储
 syncMuteUI()
-setTurnStep(30, false)   // 恢复 30°，不写回存储
+setTurnStep(30, false)     // 恢复 30°，不写回存储
 按当前状态处理：
   menu      → difficulty='normal'; enemyCountOverride=null; lives=cfgs.lives;
               applyDifficultyUI(); refreshMenuPreviewCounts(); updateHUD(); toast 恢复默认
   gameover  → difficulty='normal'; enemyCountOverride=null; applyDifficultyUI(); 重渲染失败浮层；updateHUD(); toast
   victory   → difficulty='normal'; enemyCountOverride=null; applyDifficultyUI(); 重渲染胜利浮层；updateHUD(); toast
   playing / paused / stageclear
-            → resetDiffOnMenu = true; toast「当前战斗不受影响」
+            → resetDiffOnMenu = true; toast「已清空历史数据，显示模式已恢复，当前战斗不受影响」
 ```
 
-- **为什么战斗中延迟重置难度与敌军数量**：当前关卡已按旧变体加载（地图、敌军属性、关卡节奏），中途切换会破坏一致性。因此炮口步进与静音立即生效，`resetDiffOnMenu` 标记在 `goMenu()` 时把难度与敌军数量恢复默认；刷新页面时因存储已清空，同样恢复默认。
+- **为什么战斗中延迟重置难度与敌军数量**：当前关卡已按旧变体加载（地图、敌军属性、关卡节奏），中途切换会破坏一致性。因此炮口步进、静音与显示模式立即生效，`resetDiffOnMenu` 标记在 `goMenu()` 时把难度与敌军数量恢复默认；刷新页面时因存储已清空，同样恢复默认。
+- 清空记录后的默认提示文案为「已清空历史数据：难度、敌军数量、炮口步进、音效与显示模式已恢复默认」。
 - 结算界面（`gameover / victory`）清空后 `Enter` 立即以默认难度重新开始；`menu` 下所有设置控件即时回显默认。
 - 清空逻辑以 `tk-` 前缀为边界，未来新增的同前缀持久化键会自动被纳入清理。
 

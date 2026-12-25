@@ -88,9 +88,10 @@ Implement a top-down tank battle game with pure HTML, CSS and vanilla JavaScript
 
 | File | Responsibility | Not responsible for |
 | --- | --- | --- |
-| `index.html` | Top bar (status, Clear Records, sound, pause, GitHub icon), battlefield frame, Canvas, HUD panels, key hints, toast, overlay mount point `#overlay` | Game rules, Canvas drawing |
-| `styles.css` | Design tokens, wartime command-console visuals, responsive breakpoints, key highlighting, damage vignette, toast, overlays and form controls | Game logic |
-| `game.js` | All runtime logic: config, state machine, input, physics, AI, rendering, sound, HUD sync, persistence, debug interface | Asset loading, network requests |
+| `index.html` | Top bar (status, day/night toggle, Clear Records, sound, pause, GitHub icon), first-paint theme restore script, battlefield frame, Canvas, HUD panels, key hints, toast, overlay mount point `#overlay` | Game rules, Canvas drawing |
+| `styles.css` | Design tokens, night/day theme variables and overrides, responsive breakpoints, key highlighting, damage vignette, toast, overlays and form controls | Game logic |
+| `game.js` | All runtime logic: config, state machine, theme switching, input, physics, AI, rendering, sound, HUD sync, persistence, debug interface | Asset loading, network requests |
+| `tests/theme.test.mjs` | Theme regression tests: default mode, button placement, preference persistence, Clear Records reset, invalid value fallback, narrow-screen overflow, surface luminance and text contrast | Game logic implementation |
 | `favicon.ico` | ICO icon with embedded 16 / 32 / 48 px PNGs, matching the brand tank silhouette | — |
 | `deepseek.svg` | DeepSeek logo displayed in the README top notice | — |
 | `tank-war-page.png` | Gameplay screenshot displayed in README | — |
@@ -593,9 +594,11 @@ Music: mTone() / mNoise() notes → musicBus(Gain 0.34 × duck) → music Dynami
 
 ### 9.1 Page Structure and Visual Language
 
-- **Theme**: wartime command console / field briefing. Dark olive base (`#10130d`–`#161a12`) layered with radial warm light, repeating contour-line gradients and SVG noise for aging; panels are steel instrument boards with a top-left signal-ochre corner tag; body text is aged-paper color (`#efe6d0`), signal colors are ochre (`#d99a3d / #f2b95c`), danger orange-red (`#dd5c34`) and success olive green (`#97ab61`).
+- **Theme**: two CSS-variable-driven visual themes toggled by `<html data-theme="dark|light">`, defaulting to `dark`; both share the same semantic variables (`--accent-text`, `--surface-sunken`, `--panel-bg-1/2`, `--frame-bg-*`, `--briefing-bg-*`, `--key-bg-*`, etc.), and `html[data-theme="light"]` only overrides variable values; Canvas battlefield art and sprites do not change with the theme.
+  - **Night mode (wartime command console / field briefing)**: dark olive base (`#10130d`–`#161a12`) layered with radial warm light, repeating contour-line gradients and SVG noise for aging; panels are steel instrument boards with a top-left signal-ochre corner tag; body text is aged-paper color (`#efe6d0`), signal colors are ochre (`#d99a3d / #f2b95c`), danger orange-red (`#dd5c34`) and success olive green (`#97ab61`).
+  - **Day mode (warm-paper field briefing)**: warm paper base (`#f1ead9`–`#ddd3bb`) with soft warm light and faint contour lines; panels are cream paper (`#f9f4e8`–`#ebe3cf`), body text becomes deep olive ink (`#29261a`), and accent text/borders on light surfaces switch to deep ochre (`#8a4f0d`), deep olive green (`#4c6520`) and deep brick red (`#a83615`); filled controls keep bright ochre (`#cf8c2b / #e6a848`) with dark ink text; frame, keycaps, overlays and toast switch to a light weathered frame, ivory keycaps and paper cards through their variables.
 - **Fonts**: `Bahnschrift / DIN Alternate / Microsoft YaHei` for UI and numerals (numbers use SemiCondensed and tabular figures); level names use the `STZhongsong / Songti SC / SimSun` serif stack, creating a "military map title" contrast.
-- **Top bar**: brand emblem + title; on the right in order: status pill (Waiting / In Battle / Paused / Line Breached / Campaign Victory / Battle Failed, with a breathing dot), `Clear Records`, `Sound On/Off`, `Pause/Resume`, an icon-only GitHub link (`target="_blank" rel="noopener noreferrer"`, accessible name and `title` set to the full URL).
+- **Top bar**: brand emblem + title; on the right in order: status pill (Waiting / In Battle / Paused / Line Breached / Campaign Victory / Battle Failed, with a breathing dot), a `Day Mode / Night Mode` toggle button (sun / moon icons shown or hidden by CSS per theme, `title` "Switch between day / night mode", `aria-label` updated with the current mode), `Clear Records`, `Sound On/Off`, `Pause/Resume`, an icon-only GitHub link (`target="_blank" rel="noopener noreferrer"`, accessible name and `title` set to the full URL).
 - **Main area**: left is the title strip (level number, serif level name, objective, difficulty badge, remaining enemies) + steel picture frame with 4 bolts, Canvas, damage vignette, `#overlay` overlay; right is three panels (crew status, battle status, controls).
 - The difficulty badge in the **battlefield title strip** changes color by difficulty (Easy olive green, Normal ochre, Hard orange-red).
 
@@ -608,7 +611,7 @@ Music: mTone() / mNoise() notes → musicBus(Gain 0.34 × duck) → music Dynami
 | Crew status | Armor (segmented bar, >60 green / 30–60 ochre / ≤30 red), gun (Ready / Reloading / Resupplying / Offline + reload bar), gun bearing (8 directions + exact degrees), remaining crew diamonds (slot count = difficulty crew count) | `player.hp`, `player.reload / reloadMax`, `player.turretAngle`, `lives`, `diffCfg().lives` |
 | Battle status | Score zero-padded to 6 digits, kills `killed / level total`, three slanted level progress bars, enemy strength card (remaining light/medium/heavy counts, dimmed at zero) | `score`, `levelKills`, `levelTotal`, `levelIndex`, `typeTotals - killByType` |
 | Controls | `WASD / arrows / Enter` keycaps, current step angle, `Q / E` and `P / M` hints, `Turret Step` dropdown | `keyVisuals[code]` highlighting, `turnStepDeg` |
-| Top bar | Status text and color, sound text and `aria-pressed`, pause button availability | `state`, `Sfx.isMuted()` |
+| Top bar | Status text and color, theme text and `aria-label`, sound text and `aria-pressed`, pause button availability | `state`, `currentTheme`, `Sfx.isMuted()` |
 
 ### 9.3 Overlay System
 
@@ -616,7 +619,7 @@ Music: mTone() / mNoise() notes → musicBus(Gain 0.34 × duck) → music Dynami
 - Overlay kinds: home briefing (`start`), pause (`resume`), level clear (`next`), campaign victory (`start`), battle failed (`start`). All buttons carry `data-action`, delegated via a listener on `#overlay` to `doAction()`.
 - **Home briefing** content: document number + tilted stamp, title, two-line intro, difficulty radio cards (`role=radiogroup`), enemy count row (`−` / number input / `+` / `Auto`), three-row controls cheat sheet, primary button `Start Battle` and Enter hint.
 - **Home setting linkage**: when difficulty, enemy count or turret step changes, it synchronously calls `applyDifficultyUI()`, `updateEnemyCountUI()`, `refreshMenuPreviewCounts()`, `updateHUD()`, so the preview behind the menu — "enemies remaining / kills x/y / force composition" — immediately reflects the current selection (e.g. with 15 set manually, the HUD shows `15` and the composition after cycling the enemy-type ratio).
-- **Narrow-screen strategy**: at `≤ 880px`, `#overlay` becomes a full-screen modal with `position: fixed; inset: 0; z-index: 60` and a dark blurred backdrop, avoiding a 352px-wide small canvas clipping the 500px-tall briefing card; the card's `margin: auto` handles both centering and scrolling.
+- **Narrow-screen strategy**: at `≤ 880px`, `#overlay` becomes a full-screen modal with `position: fixed; inset: 0; z-index: 60` and a theme-aware blurred backdrop (`--overlay-bg-solid`), avoiding a 352px-wide small canvas clipping the 500px-tall briefing card; the card's `margin: auto` handles both centering and scrolling.
 
 ### 9.4 Manual Mode for Enemy Count
 
@@ -640,7 +643,7 @@ Music: mTone() / mNoise() notes → musicBus(Gain 0.34 × duck) → music Dynami
 | `≤ 880px` | Overlays become full-screen modals |
 | `≤ 680px` | Top bar wraps, action buttons tighten, keycaps/settings controls adapt to narrow screens |
 
-- Semantics and accessibility: all buttons are real `<button>`; difficulty uses `role=radio` + `aria-checked`; armor/reload bars use `role=progressbar` with dynamically updated `aria-valuenow`; toast uses `role=status aria-live=polite`; the icon link has `aria-label`; all key controls have `:focus-visible` outlines; under `prefers-reduced-motion`, animations and transitions shrink to 0.001ms.
+- Semantics and accessibility: all buttons are real `<button>`; when focus is on a button or link, `onKeyDown` leaves Enter / Space to native browser activation; the theme toggle keeps focus after keyboard activation and only drops focus after mouse / touch clicks; difficulty uses `role=radio` + `aria-checked`; armor/reload bars use `role=progressbar` with dynamically updated `aria-valuenow`; toast uses `role=status aria-live=polite`; the icon link has `aria-label`; all key controls have `:focus-visible` outlines; under `prefers-reduced-motion`, animations and transitions shrink to 0.001ms.
 - Keyboard accessibility: all home settings are operable by keyboard alone (arrow keys switch difficulty, number keys select directly, Tab to input/step/Auto button, Enter starts).
 
 ### 9.6 Toast and Clear Records
@@ -660,37 +663,42 @@ Music: mTone() / mNoise() notes → musicBus(Gain 0.34 × duck) → music Dynami
 | `tk-enemy-count` | Integer string `1–30`; not stored in Auto | `setEnemyCountOverride()` | Absent → Auto mode |
 | `tk-turn-step` | `10` / `15` / `20` / `30` / `45` | `setTurnStep()` (only when `persist !== false`) | Absent → 30° |
 | `tk-muted` | `1` / `0` | `Sfx.setMuted()` | Absent → unmuted |
+| `tk-theme` | `dark` / `light` | `applyTheme()` (only when `persist !== false`, called by `toggleTheme()`) | Absent or invalid → `dark` (night) |
 
 All `localStorage` reads/writes are wrapped in `try/catch` (for private mode or restricted `file://` storage), and reads validate type and range.
+
+An inline script in `<head>` runs before the stylesheet: only when `tk-theme === 'light'` does it immediately set `data-theme="light"` on `<html>`, preventing a flash of the dark theme for users who saved the day preference; `game.js` then validates and syncs the controls uniformly on boot.
 
 ### 10.2 Startup Restore Order (`boot()`)
 
 1. Collect `kbd[data-code]` into the `keyVisuals` map (keycap highlighting).
 2. `initSprites()` generates all sprites; `syncMuteUI()` syncs the sound button.
-3. Read and validate `tk-diff`, `tk-enemy-count`, `tk-turn-step`; `setTurnStep(..., false)` does not write back to storage.
+3. Read and validate `tk-diff`, `tk-enemy-count`, `tk-turn-step`, `tk-theme`; `applyTheme(storedTheme, false)` syncs `data-theme`, the toggle label and `aria-label` (without writing back); `setTurnStep(..., false)` likewise does not write back to storage.
 4. `lives = diffCfg().lives`; `applyDifficultyUI()`; `loadLevel(0)` builds the ground, grid and preview HUD.
 5. `state = 'menu'`; `renderMenuOverlay()`; `updateHUD()`.
-6. `resizeCanvas()` and register `ResizeObserver`, `resize`, `keydown`, `keyup`, `blur`, `visibilitychange`, `#overlay` click / input / change, top-bar buttons, `turnStepSelect` change.
+6. `resizeCanvas()` and register `ResizeObserver`, `resize`, `keydown`, `keyup`, `blur`, `visibilitychange`, `#overlay` click / input / change, top-bar buttons (including `#themeBtn` clicking to toggle the theme), `turnStepSelect` change.
 7. `requestAnimationFrame(frame)` starts the main loop.
 
 ### 10.3 Clearing History `clearAllHistory()`
 
 ```
 Sfx.unlock()
-Sfx.setMuted(false)      // unmute; this writes tk-muted internally, which is then cleared
-clearStoredKeys()        // collect and delete every localStorage key starting with "tk-"
+Sfx.setMuted(false)        // unmute; this writes tk-muted internally, which is then cleared
+clearStoredKeys()          // collect and delete every localStorage key starting with "tk-"
+applyTheme('dark', false)  // restore night mode and sync the button without writing back
 syncMuteUI()
-setTurnStep(30, false)   // restore to 30° without writing back
+setTurnStep(30, false)     // restore to 30° without writing back
 handle per current state:
   menu      → difficulty='normal'; enemyCountOverride=null; lives=cfgs.lives;
               applyDifficultyUI(); refreshMenuPreviewCounts(); updateHUD(); toast restored defaults
   gameover  → difficulty='normal'; enemyCountOverride=null; applyDifficultyUI(); re-render defeat overlay; updateHUD(); toast
   victory   → difficulty='normal'; enemyCountOverride=null; applyDifficultyUI(); re-render victory overlay; updateHUD(); toast
   playing / paused / stageclear
-            → resetDiffOnMenu = true; toast "current battle unaffected"
+            → resetDiffOnMenu = true; toast "history cleared, display mode restored; current battle unaffected"
 ```
 
-- **Why defer resetting difficulty and enemy count during battle**: the current level is already loaded with the old variant (map, enemy stats, level pacing), so switching mid-way would break consistency. Therefore turret step and mute take effect immediately, and the `resetDiffOnMenu` flag restores difficulty and enemy count to defaults in `goMenu()`; refreshing the page also restores defaults since storage is already cleared.
+- **Why defer resetting difficulty and enemy count during battle**: the current level is already loaded with the old variant (map, enemy stats, level pacing), so switching mid-way would break consistency. Therefore turret step, mute and display mode take effect immediately, and the `resetDiffOnMenu` flag restores difficulty and enemy count to defaults in `goMenu()`; refreshing the page also restores defaults since storage is already cleared.
+- The default toast after clearing is "History cleared: difficulty, enemy count, turret step, sound and display mode restored to defaults" (localized in the UI).
 - After clearing on the result screens (`gameover / victory`), `Enter` immediately restarts at the default difficulty; in `menu` all setting controls reflect defaults instantly.
 - The clearing logic is bounded by the `tk-` prefix, so future persisted keys with the same prefix are automatically included.
 

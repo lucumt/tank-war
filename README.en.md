@@ -48,7 +48,8 @@ Once on the page, press `Enter` or click "Start Battle". Due to browser autoplay
 | `Enter` | Fire a shell (hold to fire continuously once reloaded) |
 | `P` / `Esc` | Pause / resume |
 | Home `←` `→` or `1` `2` `3` | Switch difficulty |
-| Top-right "Clear Records" | One-click wipe of local history data (difficulty, enemy count, turret step, mute setting) |
+| Top-right "Day Mode / Night Mode" | Switch between the light daytime theme and the dark nighttime theme (night by default) |
+| Top-right "Clear Records" | One-click wipe of local history data (difficulty, enemy count, turret step, mute setting, display mode) |
 | Top-right GitHub icon | Open the project repository in a new tab <https://github.com/lucumt/tank-war> |
 
 ### Gun Aiming
@@ -97,14 +98,15 @@ The game stores only a few preferences in browser `localStorage`; it does not co
 | `tk-enemy-count` | Manually set enemy count per level (`1–30`; not saved in Auto mode) |
 | `tk-turn-step` | Angle rotated per arrow-key press (`10` / `15` / `20` / `30` / `45`) |
 | `tk-muted` | Mute state (`1` / `0`) |
+| `tk-theme` | Display mode (`dark` night / `light` day; defaults to night when absent) |
 
-Click "Clear Records" in the top-right corner of the page to wipe all local history keys starting with `tk-` in one click: difficulty returns to "Normal", enemy count returns to "Auto", turret step returns to `30°`, sound returns to on, and a toast is shown. It takes effect immediately on the home and result screens; clicking during a battle does not interrupt the current level — turret step and sound reset to defaults immediately, and difficulty and enemy count return to defaults when you go back to the home screen or open the page next time.
+Click "Clear Records" in the top-right corner of the page to wipe all local history keys starting with `tk-` in one click: difficulty returns to "Normal", enemy count returns to "Auto", turret step returns to `30°`, sound returns to on, display mode returns to night, and a toast is shown. It takes effect immediately on the home and result screens; clicking during a battle does not interrupt the current level — turret step, sound and display mode reset to defaults immediately, and difficulty and enemy count return to defaults when you go back to the home screen or open the page next time.
 
 ## Architecture Overview
 
 The game is a zero-build, zero-dependency static single-page application. All runtime logic lives in `game.js` wrapped in a single IIFE closure, so it can run directly from `file://`:
 
-- **Entry and UI**: `index.html` provides the semantic skeleton, HUD, overlay mount point and controls; `styles.css` implements the wartime command-console theme and responsive layout; `game.js` is organized into 18 numbered sections.
+- **Entry and UI**: `index.html` provides the semantic skeleton, HUD, overlay mount point and controls; `styles.css` uses CSS variables to implement two themes — dark night (wartime command console) and light day (warm-paper field briefing) — plus responsive layout; `game.js` is organized into 18 numbered sections.
 - **Main loop and state machine**: `requestAnimationFrame` drives `frame()`, which dispatches `update(dt)` for the full simulation while playing, `updateAmbient(dt)` on result screens (so particles and screen shake fade out naturally), and renders only in menu / paused. States: `menu → playing ⇄ paused → stageclear / victory / gameover`.
 - **Rules and entity layer**: player / enemy updates, spawn queue, tank separation, sub-stepped shells (≤ 6px per step), tile damage, scoring and level progression.
 - **Collision and navigation**: circle-vs-rectangle tile checks, tank-vs-tank bounding-circle solid collision (center distance always ≥ r₁ + r₂ + 0.5px), and 20px half-tile BFS distance fields computed per tank clearance class (`scout 23px`, `medium 27.5px`, `heavy 29.8px`), letting enemies pass through two-tile corridors and change lanes ahead of other tanks.
@@ -120,8 +122,9 @@ For the full architecture design — module boundaries, data model, physics and 
 ```
 tank-war/
 ├── index.html              Page structure, HUD, controls panel, home & result overlays
-├── styles.css              Wartime command-console visual style and responsive layout
+├── styles.css              Night / day dual-theme visual styles and responsive layout
 ├── game.js                 Game logic, Canvas rendering, AI, sound synthesis
+├── tests/theme.test.mjs    Theme switching and contrast regression tests (Node + headless Edge/Chrome)
 ├── favicon.ico             Site icon (embedded 16 / 32 / 48 px PNGs)
 ├── deepseek.svg            DeepSeek logo shown in the README top notice
 ├── tank-war-page.png       Gameplay screenshot shown in README
@@ -137,3 +140,4 @@ tank-war/
 - Ground, brick, steel and bush textures are procedurally pre-rendered at startup for detail and performance.
 - The sound engine includes a dynamics compressor to prevent clipping when multiple sounds play at once.
 - On narrow screens the home and result overlays switch to full-screen modals; a desktop browser is recommended for full keyboard control.
+- Run `node --test tests/theme.test.mjs` to regression-test day / night switching, persistence and text contrast (requires Edge or Chrome installed locally; set `BROWSER_PATH` to override the browser path).

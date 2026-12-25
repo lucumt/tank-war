@@ -1307,6 +1307,8 @@
     statusChip: $('statusChip'),
     topStatus: $('topStatus'),
     soundBtn: $('soundBtn'),
+    themeBtn: $('themeBtn'),
+    themeLabel: $('themeLabel'),
     pauseBtn: $('pauseBtn'),
     clearDataBtn: $('clearDataBtn'),
     toast: $('toast'),
@@ -1817,6 +1819,8 @@
   let resetDiffOnMenu = false;
   let toastTimer = 0;
   let overlayAction = null;
+  const THEME_KEY = 'tk-theme';
+  let currentTheme = 'dark'; // dark = 夜间模式 | light = 白天模式
   let fireLocked = false;
   let debugHoldSpawns = false;
   let lastLivesSig = '';
@@ -4078,6 +4082,33 @@
     dom.soundBtn.setAttribute('aria-pressed', m ? 'false' : 'true');
   }
 
+  function normalizeTheme(v) {
+    return v === 'light' ? 'light' : 'dark';
+  }
+
+  function syncThemeUI() {
+    const isLight = currentTheme === 'light';
+    if (dom.themeLabel) dom.themeLabel.textContent = isLight ? '白天模式' : '夜间模式';
+    if (dom.themeBtn) {
+      dom.themeBtn.setAttribute('aria-label', isLight
+        ? '当前为白天模式，点击切换到夜间模式'
+        : '当前为夜间模式，点击切换到白天模式');
+    }
+  }
+
+  function applyTheme(theme, persist) {
+    currentTheme = normalizeTheme(theme);
+    document.documentElement.setAttribute('data-theme', currentTheme);
+    if (persist !== false) {
+      try { localStorage.setItem(THEME_KEY, currentTheme); } catch (e) { /* 忽略 */ }
+    }
+    syncThemeUI();
+  }
+
+  function toggleTheme() {
+    applyTheme(currentTheme === 'light' ? 'dark' : 'light', true);
+  }
+
   function setTurnStep(deg, persist) {
     let v = parseInt(deg, 10);
     if (TURN_STEP_OPTIONS.indexOf(v) < 0) v = TURN_STEP_DEFAULT;
@@ -4115,11 +4146,12 @@
     } catch (e) { /* 本地存储不可用时忽略 */ }
   }
 
-  // 一键清空历史数据：难度恢复默认「中等」、音效恢复开启，并清除本地保存的全部记录
+  // 一键清空历史数据：难度恢复默认「中等」、音效恢复开启、显示模式恢复夜间，并清除本地保存的全部记录
   function clearAllHistory() {
     Sfx.unlock();
     Sfx.setMuted(false);
     clearStoredKeys();
+    applyTheme('dark', false);
     syncMuteUI();
     setTurnStep(TURN_STEP_DEFAULT, false);
 
@@ -4132,7 +4164,7 @@
       applyDifficultyUI();
       refreshMenuPreviewCounts();
       updateHUD();
-      showToast('已清空历史数据：难度、敌军数量、炮口步进与音效已恢复默认');
+      showToast('已清空历史数据：难度、敌军数量、炮口步进、音效与显示模式已恢复默认');
     } else if (state === 'gameover') {
       difficulty = 'normal';
       enemyCountOverride = null;
@@ -4140,7 +4172,7 @@
       applyDifficultyUI();
       showGameOverOverlay();
       updateHUD();
-      showToast('已清空历史数据：难度、敌军数量、炮口步进与音效已恢复默认');
+      showToast('已清空历史数据：难度、敌军数量、炮口步进、音效与显示模式已恢复默认');
     } else if (state === 'victory') {
       difficulty = 'normal';
       enemyCountOverride = null;
@@ -4148,11 +4180,11 @@
       applyDifficultyUI();
       showVictoryOverlay();
       updateHUD();
-      showToast('已清空历史数据：难度、敌军数量、炮口步进与音效已恢复默认');
+      showToast('已清空历史数据：难度、敌军数量、炮口步进、音效与显示模式已恢复默认');
     } else {
       // 战斗进行中：不打断当前关卡节奏，返回首页或下次打开时恢复默认设置
       resetDiffOnMenu = true;
-      showToast('已清空历史数据，当前战斗不受影响');
+      showToast('已清空历史数据，显示模式已恢复，当前战斗不受影响');
     }
     Sfx.ui();
   }
@@ -4606,6 +4638,8 @@
 
   function onKeyDown(e) {
     const code = e.code;
+    // 焦点在按钮或链接上时，Enter / Space 交给浏览器原生激活，避免被全局确认 / 开火逻辑截获
+    if (e.target && e.target.closest && e.target.closest('button, a[href]') && (code === 'Enter' || code === 'Space')) return;
     // 焦点在“炮口步进”下拉框时，把键盘操作交给原生 select
     if (e.target && e.target.id === 'turnStepSelect') return;
     const inEnemyInput = !!(e.target && e.target.id === 'enemyCountInput');
@@ -4753,11 +4787,14 @@
     let storedDiff = null;
     let storedCount = NaN;
     let storedStep = NaN;
+    let storedTheme = null;
     try {
       storedDiff = localStorage.getItem('tk-diff');
       storedCount = parseInt(localStorage.getItem('tk-enemy-count'), 10);
       storedStep = parseInt(localStorage.getItem('tk-turn-step'), 10);
+      storedTheme = localStorage.getItem(THEME_KEY);
     } catch (e) { /* 忽略 */ }
+    applyTheme(storedTheme, false);
     if (storedDiff && DIFFICULTIES[storedDiff]) difficulty = storedDiff;
     enemyCountOverride = (!isNaN(storedCount) && storedCount >= ENEMY_COUNT_MIN && storedCount <= ENEMY_COUNT_MAX) ? storedCount : null;
     setTurnStep(isNaN(storedStep) ? TURN_STEP_DEFAULT : storedStep, false);
@@ -4833,6 +4870,14 @@
       Sfx.toggleMute();
       syncMuteUI();
       dom.soundBtn.blur();
+    });
+
+    dom.themeBtn.addEventListener('click', (ev) => {
+      Sfx.unlock();
+      Sfx.ui();
+      toggleTheme();
+      // 仅鼠标 / 触摸点击后移除焦点；键盘激活保留焦点，方便继续操作
+      if (ev.detail > 0) dom.themeBtn.blur();
     });
 
     dom.turnStepSelect.addEventListener('change', (ev) => {

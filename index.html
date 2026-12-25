@@ -1,11 +1,19 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="dark">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="description" content="坦克大战：纯 HTML、CSS、JavaScript 构建的俯视角装甲对战游戏，支持键盘操作与实时合成音效，可离线运行。">
   <title>坦克大战 · 装甲突击</title>
   <link rel="icon" href="favicon.ico" type="image/x-icon">
+  <script>
+    // 在样式加载前恢复显示模式，避免浅色用户首屏闪烁深色
+    try {
+      if (localStorage.getItem('tk-theme') === 'light') {
+        document.documentElement.setAttribute('data-theme', 'light');
+      }
+    } catch (e) { /* 忽略本地存储不可用 */ }
+  </script>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -18,8 +26,8 @@
             <rect x="24" y="7.5" width="5.5" height="17" rx="1.6" fill="currentColor"/>
             <rect x="6.5" y="10" width="19" height="12" rx="2.4" fill="currentColor"/>
             <rect x="14.2" y="1.2" width="3.6" height="17.5" rx="1.4" fill="currentColor"/>
-            <circle cx="16" cy="17" r="5.8" fill="currentColor" stroke="#d99a3d" stroke-width="1.8"/>
-            <circle cx="16" cy="17" r="1.8" fill="#d99a3d"/>
+            <circle cx="16" cy="17" r="5.8" fill="currentColor" stroke="var(--brand-ring)" stroke-width="1.8"/>
+            <circle cx="16" cy="17" r="1.8" fill="var(--brand-ring)"/>
           </svg>
         </span>
         <div class="brand-text">
@@ -33,6 +41,16 @@
           <i class="status-dot" aria-hidden="true"></i>
           <span id="topStatus">等待出击</span>
         </span>
+        <button type="button" class="ghost-btn theme-btn" id="themeBtn" title="切换白天 / 夜间模式" aria-label="当前为夜间模式，点击切换到白天模式">
+          <svg class="theme-icon theme-icon-sun" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+            <circle cx="8" cy="8" r="3" fill="none" stroke="currentColor" stroke-width="1.5"/>
+            <path d="M8 1v2M8 13v2M1 8h2M13 8h2M3.05 3.05l1.42 1.42M11.53 11.53l1.42 1.42M12.95 3.05l-1.42 1.42M4.47 11.53l-1.42 1.42" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+          </svg>
+          <svg class="theme-icon theme-icon-moon" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+            <path fill="currentColor" d="M13.4 10.1A5.6 5.6 0 0 1 5.9 2.6a5.7 5.7 0 1 0 7.5 7.5Z"/>
+          </svg>
+          <span id="themeLabel">夜间模式</span>
+        </button>
         <button type="button" class="ghost-btn" id="clearDataBtn" title="一键清空本地历史数据（难度、静音设置等）">清空记录</button>
         <button type="button" class="ghost-btn" id="soundBtn" aria-pressed="true" title="切换音效 (M)">音效 开</button>
         <button type="button" class="ghost-btn" id="pauseBtn" title="暂停 / 继续 (P)" disabled>暂停</button>
