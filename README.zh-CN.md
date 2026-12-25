@@ -10,6 +10,8 @@
 项目地址：<https://github.com/lucumt/tank-war>（页面右上角的 GitHub 图标可直接打开）  
 实现原理与系统架构见 [ARCHITECTURE.zh-CN.md](./ARCHITECTURE.zh-CN.md)。
 
+![坦克大战游戏画面](./tank-war-page.png)
+
 ## 快速开始
 
 可在浏览器中直接打开 `index.html` 运行游戏——双击它，或将其拖入浏览器窗口即可（推荐 Edge / Chrome 桌面浏览器）。无需安装、构建或联网，直接在本地文件状态下运行。
@@ -111,6 +113,7 @@ tank-war/
 ├── game.js                 游戏逻辑、Canvas 渲染、AI、音效合成
 ├── favicon.ico             站点图标（内嵌 16 / 32 / 48 像素 PNG）
 ├── deepseek.svg            README 顶部声明中展示的 DeepSeek 图标
+├── tank-war-page.png       README 中展示的游戏画面截图
 ├── README.md               玩家指南（英文版，默认展示）
 ├── README.zh-CN.md         玩家指南（中文版）
 ├── ARCHITECTURE.md         架构设计与实现原理文档（英文版）

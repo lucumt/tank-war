@@ -92,6 +92,7 @@
 | `game.js` | 全部运行时逻辑：配置、状态机、输入、物理、AI、渲染、音效、HUD 同步、持久化、调试接口 | 资源加载、网络请求 |
 | `favicon.ico` | 内嵌 16 / 32 / 48 像素 PNG 的 ICO 图标，与品牌坦克剪影一致 | — |
 | `deepseek.svg` | README 顶部声明中展示的 DeepSeek 图标 | — |
+| `tank-war-page.png` | README 中展示的游戏画面截图 | — |
 | `README.md` / `README.zh-CN.md` | 面向玩家的运行、操作、架构概览与功能说明（英文 / 中文） | 内部架构细节 |
 | `ARCHITECTURE.md` / `ARCHITECTURE.zh-CN.md` | 本文档：实现原理、模块边界与设计决策（英文 / 中文） | — |
 

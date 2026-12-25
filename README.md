@@ -10,6 +10,8 @@ A top-down tank battle game built with pure HTML + CSS + vanilla JavaScript. No 
 Project URL: <https://github.com/lucumt/tank-war> (the GitHub icon in the top-right corner opens it directly)  
 For implementation details and system architecture, see [ARCHITECTURE.md](./ARCHITECTURE.md).
 
+![Tank Battle gameplay screenshot](./tank-war-page.png)
+
 ## Quick Start
 
 You can open `index.html` directly in a browser to run the game — double-click it, or drag it into the browser window (Edge / Chrome desktop browsers recommended). No installation, build step or network connection is required, so it runs straight from the local file.
@@ -110,6 +112,7 @@ tank-war/
 ├── game.js                 Game logic, Canvas rendering, AI, sound synthesis
 ├── favicon.ico             Site icon (embedded 16 / 32 / 48 px PNGs)
 ├── deepseek.svg            DeepSeek logo shown in the README top notice
+├── tank-war-page.png       Gameplay screenshot shown in README
 ├── README.md               Player guide (English, shown by default)
 ├── README.zh-CN.md         Player guide (Chinese)
 ├── ARCHITECTURE.md         Architecture and implementation guide (English)
