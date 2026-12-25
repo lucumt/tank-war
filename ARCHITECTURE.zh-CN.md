@@ -93,7 +93,7 @@
 | `favicon.ico` | 内嵌 16 / 32 / 48 像素 PNG 的 ICO 图标，与品牌坦克剪影一致 | — |
 | `deepseek.svg` | README 顶部声明中展示的 DeepSeek 图标 | — |
 | `tank-war-page.png` | README 中展示的游戏画面截图 | — |
-| `README.md` / `README.zh-CN.md` | 面向玩家的运行、操作、架构概览与功能说明（英文 / 中文） | 内部架构细节 |
+| `README.md` / `README.en.md` | 面向玩家的运行、操作、架构概览与功能说明（中文 / 英文） | 内部架构细节 |
 | `ARCHITECTURE.md` / `ARCHITECTURE.zh-CN.md` | 本文档：实现原理、模块边界与设计决策（英文 / 中文） | — |
 
 ### 2.3 为什么全部逻辑放在一个 IIFE 中

@@ -94,7 +94,7 @@ Implement a top-down tank battle game with pure HTML, CSS and vanilla JavaScript
 | `favicon.ico` | ICO icon with embedded 16 / 32 / 48 px PNGs, matching the brand tank silhouette | — |
 | `deepseek.svg` | DeepSeek logo displayed in the README top notice | — |
 | `tank-war-page.png` | Gameplay screenshot displayed in README | — |
-| `README.md` / `README.zh-CN.md` | Player-facing run, controls, architecture overview and feature guide (English / Chinese) | Internal architecture details |
+| `README.md` / `README.en.md` | Player-facing run, controls, architecture overview and feature guide (Chinese / English) | Internal architecture details |
 | `ARCHITECTURE.md` / `ARCHITECTURE.zh-CN.md` | This document: implementation principles, module boundaries and design decisions (English / Chinese) | — |
 
 ### 2.3 Why All Logic Lives in a Single IIFE
