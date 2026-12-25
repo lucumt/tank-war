@@ -2,7 +2,7 @@
 
 > 文档版本：1.0  
 > 对应代码：`index.html`（209 行）、`styles.css`（1816 行）、`game.js`（4487 行）、`favicon.ico`  
-> 项目仓库：<https://github.com/lucumt/tank>
+> 项目仓库：<https://github.com/lucumt/tank-war>
 
 ---
 

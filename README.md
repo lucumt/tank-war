@@ -2,7 +2,7 @@
 
 纯 HTML + CSS + 原生 JavaScript 实现的俯视角坦克对战游戏。无需构建、无需联网、无任何第三方依赖，双击 `index.html` 即可在浏览器中离线运行。
 
-项目地址：<https://github.com/lucumt/tank>（页面右上角的 GitHub 图标可直接打开）  
+项目地址：<https://github.com/lucumt/tank-war>（页面右上角的 GitHub 图标可直接打开）  
 实现原理与系统架构见 [ARCHITECTURE.md](./ARCHITECTURE.md)。
 
 ## 快速开始
@@ -31,7 +31,7 @@ python -m http.server 8000
 | `M` | 静音切换 |
 | 首页 `←` `→` 或 `1` `2` `3` | 切换难度 |
 | 右上角「清空记录」 | 一键清空本地历史数据（难度、敌军数量、炮口步进、静音设置） |
-| 右上角 GitHub 图标 | 在新标签页打开项目仓库 <https://github.com/lucumt/tank> |
+| 右上角 GitHub 图标 | 在新标签页打开项目仓库 <https://github.com/lucumt/tank-war> |
 
 ### 炮口瞄准
 
