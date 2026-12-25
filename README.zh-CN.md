@@ -1,3 +1,6 @@
+> [!IMPORTANT]
+> **本仓库的代码与文档均由 DeepSeek生成。**
+
 # 坦克大战 · 装甲突击
 
 [English](./README.md) | 简体中文
