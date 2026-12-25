@@ -1,5 +1,5 @@
 > [!IMPORTANT]
-> <img src="./deepseek.svg" alt="DeepSeek logo" width="20" height="20" /> **本仓库的代码与文档均由 DeepSeek 生成。**
+> **本仓库的代码与文档均由 DeepSeek <img src="./deepseek.svg" alt="DeepSeek logo" width="20" height="20" align="absmiddle" /> 生成。**
 
 # 坦克大战 · 装甲突击
 
